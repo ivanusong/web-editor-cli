@@ -25,7 +25,7 @@ export interface FilePayload extends FileMetadata {
   content: string;
 }
 
-interface ReadOnlyFile extends FileMetadata {
+export interface ReadOnlyFile extends FileMetadata {
   read_only: true;
   kind: 'text' | 'binary';
   mime: string;
@@ -34,8 +34,8 @@ interface ReadOnlyFile extends FileMetadata {
 
 let assetKey = '';
 
-export function downloadUrl(): string {
-  return `api/raw?s=${encodeURIComponent(assetKey)}&download=1`;
+export function downloadUrl(file: ReadOnlyFile): string {
+  return `api/raw?s=${encodeURIComponent(file.asset_key)}&download=1`;
 }
 
 export class AccessKeyError extends Error {

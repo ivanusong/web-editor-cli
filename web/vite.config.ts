@@ -39,7 +39,10 @@ function remotePage(): Plugin {
     load(id) {
       if (id === page) {
         return readFileSync('index.html', 'utf8')
-          .replace('<html ', '<html data-web-sources="__WEDIT_SOURCES__" data-web-timeout="__WEDIT_TIMEOUT__" ')
+          .replace(
+            '<html ',
+            '<html data-web-sources="__WEDIT_SOURCES__" data-web-timeout="__WEDIT_TIMEOUT__" data-read-only="__WEDIT_READ_ONLY__" ',
+          )
           .replace('/src/entry.ts', '/src/remote-entry.ts');
       }
     },

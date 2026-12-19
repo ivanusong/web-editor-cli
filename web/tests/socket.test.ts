@@ -10,6 +10,7 @@ import {
   saveFile,
   uploadFile,
 } from '../src/api.ts';
+import { mountReadOnly } from '../src/viewer.ts';
 import { text } from '../src/i18n.ts';
 
 const original = { window: globalThis.window, WebSocket: globalThis.WebSocket, fetch: globalThis.fetch };
@@ -273,5 +274,43 @@ test('saving with a stale key signals lost access, conflicts remain recoverable'
     const result = saveFile('unsaved', 'old');
     if (status === 409) expect(await result).toBeNull();
     else await expect(result).rejects.toBeInstanceOf(AccessKeyError);
+  }
+});
+
+test('read-only view ignores stale metadata after deletion and refreshes on restoration', async () => {
+  const originalDocument = globalThis.document;
+  const file = {
+    filename: 'data.bin', path: '/data.bin', asset_key: 'key', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'application/octet-stream', size: 5,
+  } as const;
+  const host = {
+    textContent: '',
+    replaceChildren(...nodes: HTMLElement[]) {
+      this.textContent = nodes.map(node => node.textContent).join(' ');
+    },
+  };
+  const pending = Promise.withResolvers<Response>();
+  let requests = 0;
+  Object.assign(globalThis, {
+    document: { createElement: () => ({}) },
+    fetch: () => ++requests === 1 ? pending.promise : Promise.resolve(Response.json({ ...file, version: 'v3', size: 1024 })),
+  });
+  try {
+    mountReadOnly(file, host as HTMLElement, new EventTarget() as HTMLButtonElement);
+    const changed = (version: string) => sockets[0].receive({ type: 'file_changed', version });
+    changed('v1');
+    expect(requests).toBe(0);
+    expect(host.textContent).toContain('5 B');
+    changed('v2');
+    changed('missing');
+    pending.resolve(Response.json({ ...file, version: 'v2', size: 12 }));
+    await Bun.sleep(0);
+    expect(host.textContent).toBe(text.fileMissing);
+    changed('v3');
+    await Bun.sleep(0);
+    expect(host.textContent).toContain('1 KiB');
+    expect(requests).toBe(2);
+  } finally {
+    Object.assign(globalThis, { document: originalDocument });
   }
 });

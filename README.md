@@ -172,7 +172,7 @@ url = "https://editor.example.com/wedit/"
 url = "https://backup.example.com/wedit/"
 ```
 
-The browser starts manifest requests 300 ms apart and advances immediately on failure. The first compatible manifest selects the bundle. If its script or styles fail, the browser tries another source. The timeout covers all attempts. When time runs out or all sources fail, the embedded editor opens.
+The browser starts manifest requests 300 ms apart and advances immediately on failure. The first compatible manifest selects the bundle. Read-only sessions require the `read-only` manifest capability. Text editing still works with older protocol 1 manifests. If its script or styles fail, the browser tries another source. The timeout covers all attempts. When time runs out or all sources fail, the embedded editor opens.
 
 `--web` replaces the list with one URL for the session. `--offline` skips the list. These flags are mutually exclusive and do not affect relay selection.
 

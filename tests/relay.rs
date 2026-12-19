@@ -310,6 +310,7 @@ url = "http://{}"
     assert!(page.contains(
         r#"data-web-sources="https://cdn.example.com/editor/ https://backup.example.com/""#
     ));
+    assert!(page.contains(r#"data-read-only="false""#));
     assert!(page.contains(r#"data-web-timeout="4321""#));
     assert!(page.contains("./assets/remote-"));
     assert!(!page.contains("rel=\"stylesheet\""));

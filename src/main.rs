@@ -563,12 +563,7 @@ async fn main() {
         exit_reason: Arc::new(Mutex::new(None)),
         pending_nav_at: Arc::new(Mutex::new(None)),
         read_only,
-        // Older remote bundles assume every response contains editable text.
-        remote_page: if read_only {
-            None
-        } else {
-            assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms)
-        },
+        remote_page: assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms, read_only),
         auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
         // A relayed WS ping only measures the loopback hop.

@@ -7,14 +7,21 @@ use include_dir::{include_dir, Dir};
 
 static WEB_DIST: Dir<'_> = include_dir!("$OUT_DIR/web_dist_embedded");
 
-pub fn remote_page(sources: &[String], timeout_ms: u32) -> Option<axum::body::Bytes> {
+pub fn remote_page(
+    sources: &[String],
+    timeout_ms: u32,
+    read_only: bool,
+) -> Option<axum::body::Bytes> {
     if sources.is_empty() {
         return None;
     }
     let Some(template) = WEB_DIST
         .get_file("remote.html")
         .and_then(|file| file.contents_utf8())
-        .filter(|html| html.contains("__WEDIT_SOURCES__"))
+        .filter(|html| {
+            html.contains("__WEDIT_SOURCES__")
+                && (!read_only || html.contains("__WEDIT_READ_ONLY__"))
+        })
     else {
         tracing::warn!("missing or outdated remote startup page, using embedded editor");
         return None;
@@ -28,6 +35,11 @@ pub fn remote_page(sources: &[String], timeout_ms: u32) -> Option<axum::body::By
     Some(
         template
             .replacen("__WEDIT_TIMEOUT__", &timeout_ms.to_string(), 1)
+            .replacen(
+                "__WEDIT_READ_ONLY__",
+                if read_only { "true" } else { "false" },
+                1,
+            )
             .replacen("__WEDIT_SOURCES__", &escaped, 1)
             .into(),
     )

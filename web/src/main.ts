@@ -7,7 +7,6 @@ import {
   AccessKeyError,
   abortFileSocket,
   customCssUrl,
-  downloadUrl,
   connectFileSocket,
   exitSession,
   fetchFile,
@@ -17,7 +16,7 @@ import {
 import { captureChanges } from './dirty-baseline.ts';
 import { copyText } from './clipboard.ts';
 import { isTouchDevice, shouldAutoSave } from './editor-preferences.ts';
-import { isMarkdown } from './languages.ts';
+import { selectViewer, mountReadOnly } from './viewer.ts';
 import type { MarkdownEditorController, EditorMode } from './editor.ts';
 import type { HistoryState } from './source-editor.ts';
 import {
@@ -318,9 +317,9 @@ async function bootstrap(): Promise<void> {
   });
 
   // Load initial file from backend
-  let initialFile;
+  let viewer;
   try {
-    initialFile = await fetchFile();
+    viewer = selectViewer(await fetchFile());
   } catch (err) {
     abortFileSocket();
     if (err instanceof AccessKeyError) {
@@ -333,40 +332,21 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  ui.filenameEl.textContent = initialFile.filename;
-  ui.filenameEl.title = initialFile.path;
-  document.title = `${initialFile.filename} - wedit`;
+  ui.filenameEl.textContent = viewer.file.filename;
+  ui.filenameEl.title = viewer.file.path;
+  document.title = `${viewer.file.filename} - wedit`;
 
-  if (initialFile.read_only) {
-    const download = document.createElement('a');
-    download.href = downloadUrl();
-    download.download = initialFile.filename;
-    download.textContent = text.downloadOriginal;
-    download.className = 'wedit-btn';
-    ui.loadingEl.replaceChildren(text.readOnly, download);
-    const stop = () => {
-      ui.exitBtn.disabled = true;
-      ui.loadingEl.textContent = text.disconnectedSaved;
-      window.close();
-    };
-    const disconnect = connectFileSocket({
-      hasUnsavedChanges: () => false,
-      onShutdown: stop,
-      onFileChanged: version => { download.hidden = version === 'missing'; },
-    });
-    ui.exitBtn.addEventListener('click', () => {
-      void exitSession().catch(() => {});
-      disconnect('exit-saved');
-      stop();
-    });
+  if (viewer.mode === 'read-only') {
+    mountReadOnly(viewer.file, ui.loadingEl, ui.exitBtn);
     return;
   }
 
+  const initialFile = viewer.file;
   const customFontFamily = initialFile.config?.font_family?.trim();
   if (customFontFamily) {
     document.documentElement.style.setProperty('--wedit-font-sans', customFontFamily);
   }
-  if (isMarkdown(initialFile.filename)) mountTypography(ui.typography, initialFile.config);
+  if (viewer.mode === 'markdown') mountTypography(ui.typography, initialFile.config);
   if (initialFile.config?.has_custom_css) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -670,7 +650,7 @@ async function bootstrap(): Promise<void> {
     ui.help.hidden = false;
   };
 
-  if (isMarkdown(initialFile.filename)) {
+  if (viewer.mode === 'markdown') {
     const { MarkdownEditorController } = await import('./editor.ts');
     const markdown = new MarkdownEditorController({
       wysiwygHost: ui.wysiwygHost,

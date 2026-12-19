@@ -1,4 +1,4 @@
-import { WEB_PROTOCOL } from './web-protocol.ts';
+import { READ_ONLY_CAPABILITY, WEB_PROTOCOL } from './web-protocol.ts';
 
 type Editor = typeof import('./editor-module.ts');
 
@@ -13,7 +13,7 @@ function loadStyle(link: HTMLLinkElement): Promise<void> {
   });
 }
 
-async function fetchManifest(source: string, signal: AbortSignal) {
+async function fetchManifest(source: string, signal: AbortSignal, readOnly: boolean) {
   const base = new URL(source);
   if (!/^https?:$/.test(base.protocol)) throw new Error('Invalid Web source');
   if (!base.pathname.endsWith('/')) base.pathname += '/';
@@ -25,6 +25,14 @@ async function fetchManifest(source: string, signal: AbortSignal) {
   if (manifest?.protocol !== WEB_PROTOCOL || typeof manifest.version !== 'string' ||
       !manifest.version.trim() || !Array.isArray(manifest.styles) || !manifest.styles.length) {
     throw new Error('Invalid or incompatible Web manifest');
+  }
+  // Legacy manifests omit capabilities and only support editable sessions.
+  const capabilities = manifest.capabilities ?? [];
+  if (!Array.isArray(capabilities) || capabilities.some((cap: unknown) => typeof cap !== 'string')) {
+    throw new Error('Invalid or incompatible Web manifest');
+  }
+  if (readOnly && !capabilities.includes(READ_ONLY_CAPABILITY)) {
+    throw new Error('Web source does not support read-only sessions');
   }
 
   function asset(path: unknown) {
@@ -42,7 +50,7 @@ async function fetchManifest(source: string, signal: AbortSignal) {
 export async function loadRemoteOrEmbedded(
   sources: string[],
   loadEmbedded: () => Promise<Editor>,
-  { timeoutMs = 5000, importModule = (url: string) => import(/* @vite-ignore */ url) } = {},
+  { timeoutMs = 5000, readOnly = false, importModule = (url: string) => import(/* @vite-ignore */ url) } = {},
 ): Promise<Editor> {
   const controller = new AbortController();
   const { signal } = controller;
@@ -56,7 +64,7 @@ export async function loadRemoteOrEmbedded(
     while (!signal.aborted && (pending.size || next < sources.length)) {
       if (next < sources.length) {
         const index = next++;
-        pending.set(index, fetchManifest(sources[index], signal).then(
+        pending.set(index, fetchManifest(sources[index], signal, readOnly).then(
           assets => ({ index, assets }),
           () => ({ index }),
         ));

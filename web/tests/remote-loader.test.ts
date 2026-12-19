@@ -6,6 +6,7 @@ const manifest = {
   version: '0.1.0', protocol: 1, entry: './assets/editor.js',
   styles: ['./assets/base.css', './assets/theme.css'],
 };
+const readOnlyManifest = { ...manifest, capabilities: ['read-only'] };
 const original = { document: globalThis.document, fetch: globalThis.fetch };
 const remote = { startEditor: mock(async () => {}) };
 const embedded = { startEditor: mock(async () => {}) };
@@ -63,6 +64,8 @@ for (const [name, response] of [
   ['incompatible protocol', async () => Response.json({ ...manifest, protocol: 2 })],
   ['absolute entry', async () => Response.json({ ...manifest, entry: 'https://other.example/app.js' })],
   ['missing entry', async () => Response.json({ ...manifest, entry: null })],
+  ['non-array capabilities', async () => Response.json({ ...manifest, capabilities: 'read-only' })],
+  ['non-string capability', async () => Response.json({ ...manifest, capabilities: [1] })],
 ] as const) {
   test(`${name} falls back before requesting assets`, async () => {
     respond = response;
@@ -185,6 +188,47 @@ test('exhaustion falls back once, without starting the embedded editor during th
   expect(importModule).not.toHaveBeenCalled();
 });
 
+test('read-only sessions accept candidates declaring the read-only capability', async () => {
+  respond = async () => Response.json({ ...manifest, capabilities: ['preview', 'read-only'] });
+  expect(await loadRemoteOrEmbedded([source], fallback, { readOnly: true, importModule })).toBe(remote);
+  expect(importModule).toHaveBeenCalledWith(source + '/assets/editor.js');
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+test('editable sessions still accept manifests with and without capabilities', async () => {
+  for (const response of [manifest, readOnlyManifest]) {
+    mock.clearAllMocks();
+    respond = async () => Response.json(response);
+    expect(await loadRemoteOrEmbedded([source], fallback, { importModule })).toBe(remote);
+    expect(importModule).toHaveBeenCalledWith(source + '/assets/editor.js');
+  }
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+test('read-only sessions skip unsupported candidates and use a capable backup', async () => {
+  const third = 'https://third.example.com/editor';
+  const responses = [manifest, { ...manifest, capabilities: ['preview'] }, readOnlyManifest];
+  let attempts = 0;
+  respond = async () => Response.json(responses[attempts++]);
+  expect(await loadRemoteOrEmbedded([source, backup, third], fallback, { readOnly: true, importModule })).toBe(remote);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(importModule).toHaveBeenCalledTimes(1);
+  expect(importModule).toHaveBeenCalledWith(third + '/assets/editor.js');
+  expect(links.map(link => link.href)).toEqual([third + '/assets/base.css', third + '/assets/theme.css']);
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+test('read-only sessions fall back when no candidate declares read-only', async () => {
+  const responses = [manifest, { ...manifest, capabilities: [] }];
+  let attempts = 0;
+  respond = async () => Response.json(responses[attempts++]);
+  expect(await loadRemoteOrEmbedded([source, backup], fallback, { readOnly: true, importModule })).toBe(embedded);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(importModule).not.toHaveBeenCalled();
+  expect(links).toHaveLength(0);
+  expect(fallback).toHaveBeenCalledTimes(1);
+});
+
 test('a shared deadline stops pending probes before starting another source', async () => {
   const late = Promise.withResolvers<Response>();
   respond = () => late.promise;
@@ -195,4 +239,22 @@ test('a shared deadline stops pending probes before starting another source', as
   expect(request).toHaveBeenCalledTimes(1);
   expect(importModule).not.toHaveBeenCalled();
   expect(fallback).toHaveBeenCalledTimes(1);
+});
+
+test('the Web build manifest advertises read-only capability', async () => {
+  const { default: config } = await import('../vite.web.config.ts');
+  const plugin = (config.plugins as any[]).flat(Infinity).find(entry => entry?.name === 'wedit-web-manifest');
+  let source = '';
+  plugin.generateBundle.call({
+    error(message: string) { throw new Error(message); },
+    emitFile(file: { source: string }) { source = file.source; },
+  }, {}, {
+    'assets/editor.js': {
+      type: 'chunk', isEntry: true, fileName: 'assets/editor.js',
+      exports: ['startEditor'], viteMetadata: { importedCss: ['assets/editor.css'] },
+    },
+  });
+  const built = JSON.parse(source);
+  expect(built.protocol).toBe(1);
+  expect(built.capabilities).toEqual(['read-only']);
 });
