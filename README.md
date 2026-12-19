@@ -23,6 +23,8 @@ Open a UTF-8 text file such as `wedit compose.yaml` or `wedit index.js` to edit 
 
 Binary files and files over 100 MiB open in read-only mode with a download link. Common bitmap images open in a fit-to-window preview with an actual-size toggle. Audio and video files use native browser controls without autoplay. Playback depends on browser codec support. You can still download the original if playback fails.
 
+PDFs open in the browser’s built-in viewer when available. TTF, OTF, WOFF and WOFF2 files open with an editable sample. Typing in the sample does not modify the font file.
+
 ## Reopening on a slow connection
 
 `wedit` tries ports in a fixed order. When the browser address stays the same, cached scripts and styles save about **545 KB** on the next visit.

@@ -104,7 +104,10 @@ fn classify(path: &Path, sample: &[u8], has_more: bool) -> (FileKind, &'static s
             || mime.starts_with("video/")
             || mime.starts_with("audio/")
             || mime.starts_with("font/")
-            || *mime == "application/pdf"
+            || matches!(
+                *mime,
+                "application/pdf" | "application/font-woff" | "application/font-sfnt"
+            )
     });
     (
         FileKind::Binary,
@@ -146,6 +149,10 @@ mod tests {
             ("notes.md", b"%PDF-1.7\n%%EOF", "application/pdf"),
             ("unknown.txt", b"a\0b", "application/octet-stream"),
             ("no-extension", b"\xff", "application/octet-stream"),
+            ("font.woff", b"wOFFOTTO\0", "application/font-woff"),
+            ("font.woff2", b"wOF2OTTO\0", "font/woff2"),
+            ("font.ttf", b"\0\x01\0\0\0", "application/font-sfnt"),
+            ("font.otf", b"OTTO\0", "application/font-sfnt"),
             ("clip.MP4", b"a\0b", "video/mp4"),
         ] {
             assert_eq!(

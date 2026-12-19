@@ -27,6 +27,7 @@ export interface FilePayload extends FileMetadata {
 
 export interface ReadOnlyFile extends FileMetadata {
   read_only: true;
+  can_embed?: boolean;
   kind: 'text' | 'binary';
   mime: string;
   size: number;

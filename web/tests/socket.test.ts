@@ -322,6 +322,7 @@ class FakeElement {
   constructor(public tagName = '') {}
   hidden = false;
   src = '';
+  title = '';
   href = '';
   download = '';
   textContent = '';
@@ -448,5 +449,131 @@ test('native media players configure, stop on refresh/deletion, and keep downloa
     expect(download(errorHost, video.filename)?.href).toBe(downloadUrl(video));
   } finally {
     Object.assign(globalThis, { document: originalDocument });
+  }
+});
+
+test('PDF preview embeds an iframe unless the browser disables it, always keeping download', async () => {
+  const originalDocument = globalThis.document;
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, 'pdfViewerEnabled');
+  const file = {
+    filename: 'paper.pdf', path: '/paper.pdf', asset_key: 'key+1', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'application/pdf', size: 128,
+  } as const;
+  Object.assign(globalThis, { document: { createElement: (tag: string) => new FakeElement(tag) } });
+  const setEnabled = (value: boolean) => Object.defineProperty(globalThis.navigator, 'pdfViewerEnabled', {
+    configurable: true, value,
+  });
+  try {
+    setEnabled(true);
+    const legacy = new FakeElement();
+    mountReadOnly(file, legacy as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    expect(tree(legacy).find(el => el.tagName === 'iframe')).toBeUndefined();
+    expect(tree(legacy).find(el => el.download === file.filename)?.href).toBe(downloadUrl(file));
+
+    const capable = { ...file, can_embed: true };
+    const host = new FakeElement();
+    mountReadOnly(capable, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    const frame = tree(host).find(el => el.tagName === 'iframe')!;
+    expect(frame.src).toBe(rawUrl(file));
+    expect(frame.title).toBe(file.filename);
+    expect(tree(host).find(el => el.download === file.filename)?.href).toBe(downloadUrl(file));
+
+    setEnabled(false);
+    const fallbackHost = new FakeElement();
+    mountReadOnly(capable, fallbackHost as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    expect(tree(fallbackHost).find(el => el.tagName === 'iframe')).toBeUndefined();
+    expect(tree(fallbackHost).find(el => el.download === file.filename)?.href).toBe(downloadUrl(file));
+  } finally {
+    Object.assign(globalThis, { document: originalDocument });
+    if (descriptor) Object.defineProperty(globalThis.navigator, 'pdfViewerEnabled', descriptor);
+    else delete (globalThis.navigator as any).pdfViewerEnabled;
+  }
+});
+
+class FakeFontFace {
+  load = () => new Promise<FakeFontFace>((resolve, reject) => {
+    this.settle = { resolve: () => resolve(this), reject };
+  });
+  settle!: { resolve: () => void; reject: (error: Error) => void };
+  constructor(public family: string, public source: string) {
+    faces.push(this);
+  }
+}
+
+let faces: FakeFontFace[];
+
+test('font preview registers loaded faces, ignores late loads, and releases on refresh/delete', async () => {
+  const originalDocument = globalThis.document;
+  const originalFontFace = globalThis.FontFace;
+  const font = {
+    filename: 'demo.ttf', path: '/demo.ttf', asset_key: 'key+1', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'font/ttf', size: 128,
+  } as const;
+  const added: FakeFontFace[] = [];
+  const deleted: FakeFontFace[] = [];
+  faces = [];
+  Object.assign(globalThis, {
+    FontFace: FakeFontFace,
+    document: {
+      createElement: (tag: string) => new FakeElement(tag),
+      fonts: { add: (face: FakeFontFace) => added.push(face), delete: (face: FakeFontFace) => deleted.push(face) },
+    },
+    fetch: async () => Response.json({ ...font, version: 'v2' }),
+  });
+  const host = new FakeElement();
+  const download = () => tree(host).find(el => el.download === font.filename);
+  try {
+    mountReadOnly(font, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    expect(faces).toHaveLength(1);
+    expect(download()?.href).toBe(downloadUrl(font));
+
+    // A newer version arrives before the first face settles; its late result must be ignored.
+    sockets[0].receive({ type: 'file_changed', version: 'v2' });
+    await Bun.sleep(0);
+    expect(faces).toHaveLength(2);
+    faces[0].settle.resolve();
+    await Bun.sleep(0);
+    expect(added).toEqual([]);
+    faces[1].settle.resolve();
+    await Bun.sleep(0);
+    expect(added).toEqual([faces[1]]);
+    expect(faces[1].source).toContain('api/raw?s=key%2B1&v=v2');
+    expect(tree(host).some(el => el.tagName === 'textarea')).toBe(true);
+    expect(download()?.href).toBe(downloadUrl(font));
+
+    sockets[0].receive({ type: 'file_changed', version: 'missing' });
+    await Bun.sleep(0);
+    expect(deleted).toContain(faces[1]);
+    expect(host.textContent).toBe(text.fileMissing);
+  } finally {
+    Object.assign(globalThis, { document: originalDocument, FontFace: originalFontFace });
+  }
+});
+
+test('font preview keeps the download when face loading fails', async () => {
+  const originalDocument = globalThis.document;
+  const originalFontFace = globalThis.FontFace;
+  const font = {
+    filename: 'broken.woff2', path: '/broken.woff2', asset_key: 'key+1', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'font/woff2', size: 128,
+  } as const;
+  const added: FakeFontFace[] = [];
+  faces = [];
+  Object.assign(globalThis, {
+    FontFace: FakeFontFace,
+    document: {
+      createElement: (tag: string) => new FakeElement(tag),
+      fonts: { add: (face: FakeFontFace) => added.push(face), delete() {} },
+    },
+  });
+  const host = new FakeElement();
+  try {
+    mountReadOnly(font, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    faces[0].settle.reject(new Error('bad font'));
+    await Bun.sleep(0);
+    expect(added).toEqual([]);
+    expect(tree(host).find(el => el.download === font.filename)?.href).toBe(downloadUrl(font));
+  } finally {
+    Object.assign(globalThis, { document: originalDocument, FontFace: originalFontFace });
   }
 });

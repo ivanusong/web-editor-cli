@@ -7,7 +7,16 @@ use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
-pub async fn serve_file(path: &Path, headers: &HeaderMap, mut out: HeaderMap) -> Response {
+pub fn can_embed(mime: &str) -> bool {
+    mime == "application/pdf"
+}
+
+pub async fn serve_file(
+    path: &Path,
+    headers: &HeaderMap,
+    mut out: HeaderMap,
+    inline_original: bool,
+) -> Response {
     let path = path.to_owned();
     let opened =
         tokio::task::spawn_blocking(move || web_editor_cli::file_kind::open_probed(&path)).await;
@@ -22,6 +31,13 @@ pub async fn serve_file(path: &Path, headers: &HeaderMap, mut out: HeaderMap) ->
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     };
+    if inline_original && can_embed(info.mime) {
+        // Browsers refuse to render PDFs inside a CSP sandbox.
+        out.insert(
+            header::CONTENT_SECURITY_POLICY,
+            "frame-ancestors 'self'".parse().unwrap(),
+        );
+    }
     let mut file = tokio::fs::File::from_std(file);
     let size = info.size;
     out.entry(header::CONTENT_TYPE)

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { downloadUrl, rawUrl } from '../src/api.ts';
-import { formatSize, isPreviewImage, mediaKind, selectViewer } from '../src/viewer.ts';
+import { documentKind, formatSize, isPreviewImage, mediaKind, selectViewer } from '../src/viewer.ts';
 
 const legacy = {
   filename: 'note.MD', path: '/note.MD', asset_key: 'a+b#c',
@@ -72,5 +72,28 @@ test('mediaKind dispatches binary audio and video MIME types only', () => {
   expect(mediaKind(file('audio/mpeg', 'text'))).toBeUndefined();
   for (const mime of ['image/png', 'application/octet-stream', 'text/plain', 'audio', 'video']) {
     expect(mediaKind(file(mime))).toBeUndefined();
+  }
+});
+
+test('documentKind recognizes binary PDFs and font files only', () => {
+  const { content, ...metadata } = legacy;
+  const file = (mime: string, kind: 'binary' | 'text' = 'binary') => ({
+    ...metadata, kind, mime, size: 10, read_only: true,
+  } as const);
+  expect(documentKind(file('application/pdf'))).toBe('pdf');
+  for (const mime of [
+    'application/pdf', 'font/ttf', 'font/otf', 'font/woff',
+    'font/woff2', 'application/font-sfnt', 'application/font-woff',
+  ]) {
+    expect(documentKind(file(mime, 'text'))).toBeUndefined();
+  }
+  for (const mime of [
+    'font/ttf', 'font/otf', 'font/woff', 'font/woff2',
+    'application/font-sfnt', 'application/font-woff',
+  ]) {
+    expect(documentKind(file(mime))).toBe('font');
+  }
+  for (const mime of ['text/plain', 'application/octet-stream', 'image/png']) {
+    expect(documentKind(file(mime))).toBeUndefined();
   }
 });

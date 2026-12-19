@@ -37,6 +37,44 @@ export function mediaKind(file: ReadOnlyFile) {
   if (file.mime.startsWith('video/')) return 'video';
 }
 
+const fontTypes = new Set([
+  'font/ttf', 'font/otf', 'font/woff', 'font/woff2',
+  'application/font-sfnt', 'application/font-woff',
+]);
+
+export function documentKind(file: ReadOnlyFile) {
+  if (file.kind !== 'binary') return;
+  if (file.mime === 'application/pdf') return 'pdf';
+  if (fontTypes.has(file.mime)) return 'font';
+}
+
+function previewFont(host: HTMLElement, file: ReadOnlyFile) {
+  let active = true;
+  let face: FontFace | undefined;
+  host.textContent = text.loading;
+  async function load() {
+    // Resolve against the session page even when this module comes from a CDN.
+    const url = new URL(rawUrl(file), window.location.href);
+    const loaded = await new FontFace('WeditPreview', `url("${url.href}")`).load();
+    if (!active) return;
+    document.fonts.add(loaded);
+    face = loaded;
+    const sample = document.createElement('textarea');
+    sample.className = 'wedit-font-sample';
+    sample.spellcheck = false;
+    sample.rows = 5;
+    sample.value = '天地玄黄，宇宙洪荒。\nThe quick brown fox jumps over the lazy dog.\n0123456789 !? @#%&';
+    host.replaceChildren(text.fontSample, sample);
+  }
+  void load().catch(() => {
+    if (active) host.textContent = text.fontFailed;
+  });
+  return () => {
+    active = false;
+    if (face) document.fonts.delete(face);
+  };
+}
+
 function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undefined {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
@@ -51,6 +89,26 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
   download.download = file.filename;
   download.textContent = text.downloadOriginal;
   download.className = 'wedit-btn';
+  const doc = documentKind(file);
+  if (doc === 'pdf' && file.can_embed) {
+    if (navigator.pdfViewerEnabled === false) {
+      host.replaceChildren(name, text.pdfUnavailable, details, download);
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.className = 'wedit-pdf-frame';
+    frame.title = file.filename;
+    frame.src = rawUrl(file);
+    host.replaceChildren(frame, details, download);
+    return;
+  }
+  if (doc === 'font') {
+    const label = document.createElement('label');
+    label.className = 'wedit-font-preview';
+    host.replaceChildren(name, label, details, download);
+    return previewFont(label, file);
+  }
+
   const kind = mediaKind(file);
   if (kind) {
     const player = document.createElement(kind);

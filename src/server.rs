@@ -104,6 +104,8 @@ struct GetFileResponse {
     #[serde(flatten)]
     snapshot: document::Snapshot,
     read_only: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    can_embed: bool,
     path: String,
     filename: String,
     config: FileConfigResponse,
@@ -219,6 +221,7 @@ async fn get_file(State(state): State<AppState>) -> Response {
     Json(GetFileResponse {
         asset_key: state.asset_key,
         read_only: snapshot.content.is_none(),
+        can_embed: crate::stream::can_embed(snapshot.mime),
         snapshot,
         path: state.file_path.display().to_string(),
         filename: state.filename,
@@ -733,7 +736,8 @@ async fn get_raw(
                 .unwrap(),
         );
     }
-    crate::stream::serve_file(&state.file_path, &headers, out).await
+    let inline_original = query.download != Some(1);
+    crate::stream::serve_file(&state.file_path, &headers, out, inline_original).await
 }
 
 async fn get_asset(
@@ -817,7 +821,8 @@ async fn get_asset(
         );
         asset_headers.insert(header::CONTENT_DISPOSITION, "attachment".parse().unwrap());
     }
-    crate::stream::serve_file(&canonical, &headers, asset_headers).await
+    // Markdown attachments always stay sandboxed, even when they are PDFs.
+    crate::stream::serve_file(&canonical, &headers, asset_headers, false).await
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
@@ -1842,20 +1847,19 @@ pub(crate) mod tests {
                 .0,
             200
         );
-        let (status, _, _) = http_upload(
-            addr,
-            "/api/upload?filename=note.html",
-            Some("text/html"),
-            b"example",
-        )
-        .await;
-        assert_eq!(status, 200);
-        let (status, headers, _) =
-            http_request(addr, "GET", "/api/assets/note.html?s=test-asset", None).await;
-        assert_eq!(status, 200);
-        assert!(headers
-            .to_lowercase()
-            .contains("content-disposition: attachment"));
+        for (filename, mime, bytes) in [
+            ("note.html", "text/html", b"example".as_slice()),
+            ("doc.pdf", "application/pdf", b"%PDF-1.7\n%%EOF"),
+        ] {
+            let upload = format!("/api/upload?filename={filename}");
+            assert_eq!(http_upload(addr, &upload, Some(mime), bytes).await.0, 200);
+            let asset = format!("/api/assets/{filename}?s=test-asset");
+            let (status, headers, _) = http_request(addr, "GET", &asset, None).await;
+            assert_eq!(status, 200);
+            let headers = headers.to_ascii_lowercase();
+            assert!(headers.contains("content-disposition: attachment"));
+            assert!(headers.contains("content-security-policy: sandbox"));
+        }
 
         let (status, headers, body) =
             http_request(addr, "GET", "/api/assets/images/pic.svg?s=test-asset", None).await;
@@ -1892,6 +1896,49 @@ pub(crate) mod tests {
                 http_request(addr, "GET", "/api/assets/escape.txt?s=test-asset", None).await;
             assert_eq!(status, 403);
         }
+    }
+
+    #[tokio::test]
+    async fn only_inline_pdf_can_leave_the_raw_file_sandbox() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("doc.bin");
+        let pdf = b"%PDF-1.7\n%%EOF";
+        std::fs::write(&path, pdf).unwrap();
+        let (addr, _) = spawn_test_server(path.clone()).await;
+        let (_, _, body) = http_request(addr, "GET", "/api/file", None).await;
+        let metadata: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(metadata["can_embed"], true);
+        let raw = "/api/raw?s=test-asset";
+        for range in ["", "Range: bytes=0-4\r\n"] {
+            let req =
+                format!("GET {raw} HTTP/1.1\r\nHost: {addr}\r\n{range}Connection: close\r\n\r\n");
+            let (status, headers, body) = http_raw(addr, req.as_bytes()).await;
+            let headers = headers.to_ascii_lowercase();
+            assert_eq!(status, if range.is_empty() { 200 } else { 206 });
+            assert!(headers.contains("content-type: application/pdf"));
+            assert!(headers.contains("content-security-policy: frame-ancestors 'self'"));
+            assert!(headers.contains("x-content-type-options: nosniff"));
+            assert_eq!(
+                body,
+                if range.is_empty() {
+                    &pdf[..]
+                } else {
+                    &pdf[..5]
+                }
+            );
+        }
+
+        let (_, headers, _) = http_request(addr, "GET", &format!("{raw}&download=1"), None).await;
+        let headers = headers.to_ascii_lowercase();
+        assert!(headers.contains("content-disposition: attachment"));
+        assert!(headers.contains("content-security-policy: sandbox"));
+
+        std::fs::write(path, b"<html>replaced</html>").unwrap();
+        let (status, headers, _) = http_request(addr, "GET", raw, None).await;
+        assert_eq!(status, 200);
+        assert!(headers
+            .to_ascii_lowercase()
+            .contains("content-security-policy: sandbox"));
     }
 
     #[tokio::test]
