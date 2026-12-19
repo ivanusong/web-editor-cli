@@ -177,10 +177,16 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
   let version = file.version;
   let revision = 0;
   let release = renderFile(host, file);
+  let failed: HTMLElement | undefined;
 
+  const clearFailed = () => {
+    failed?.remove();
+    failed = undefined;
+  };
   const showMessage = (message: string) => {
     release?.();
     release = undefined;
+    failed = undefined;
     host.textContent = message;
   };
   const stop = () => {
@@ -188,6 +194,36 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
     exit.disabled = true;
     showMessage(text.disconnectedSaved);
     window.close();
+  };
+  // A transient metadata failure keeps the last preview and the download
+  // fallback: api/raw ignores the version parameter and serves current bytes.
+  const refresh = async (id: number) => {
+    try {
+      const updated = await fetchFile();
+      if (id !== revision) return;
+      // A text session can temporarily open in preview mode after an external
+      // replacement. Only the server can lift the session's read-only flag.
+      if (!updated.read_only) {
+        window.location.reload();
+        return;
+      }
+      version = updated.version;
+      clearFailed();
+      release?.();
+      release = renderFile(host, updated);
+    } catch (err) {
+      if (id !== revision) return;
+      clearFailed();
+      failed = document.createElement('div');
+      failed.className = 'wedit-viewer-error';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'wedit-btn';
+      retry.textContent = text.retryRead;
+      retry.onclick = () => { if (!exit.disabled) void refresh(++revision); };
+      failed.append(text.loadFailed + String(err), retry);
+      host.append(failed);
+    }
   };
   const disconnect = connectFileSocket({
     hasUnsavedChanges: () => false,
@@ -201,21 +237,7 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
         showMessage(text.fileMissing);
         return;
       }
-      try {
-        const updated = await fetchFile();
-        if (id !== revision) return;
-        // A text session can temporarily open in preview mode after an external
-        // replacement. Only the server can lift the session's read-only flag.
-        if (!updated.read_only) {
-          window.location.reload();
-          return;
-        }
-        version = updated.version;
-        release?.();
-        release = renderFile(host, updated);
-      } catch (err) {
-        if (id === revision) showMessage(text.loadFailed + String(err));
-      }
+      await refresh(id);
     },
   });
   exit.addEventListener('click', () => {
