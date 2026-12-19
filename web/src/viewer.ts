@@ -31,7 +31,13 @@ export function isPreviewImage(file: ReadOnlyFile): boolean {
   return file.kind === 'binary' && imageTypes.has(file.mime);
 }
 
-function renderFile(host: HTMLElement, file: ReadOnlyFile) {
+export function mediaKind(file: ReadOnlyFile) {
+  if (file.kind !== 'binary') return;
+  if (file.mime.startsWith('audio/')) return 'audio';
+  if (file.mime.startsWith('video/')) return 'video';
+}
+
+function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undefined {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
     return;
@@ -45,6 +51,33 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile) {
   download.download = file.filename;
   download.textContent = text.downloadOriginal;
   download.className = 'wedit-btn';
+  const kind = mediaKind(file);
+  if (kind) {
+    const player = document.createElement(kind);
+    player.controls = true;
+    player.preload = 'metadata';
+    if (kind === 'video') (player as HTMLVideoElement).playsInline = true;
+    const frame = document.createElement('div');
+    frame.className = 'wedit-media-frame';
+    frame.append(player);
+    host.replaceChildren(name, frame, details, download);
+
+    // Detaching the element alone can leave playback and range requests running.
+    const release = () => {
+      if (!player.onerror) return;
+      player.onerror = null;
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    };
+    player.onerror = () => {
+      release();
+      frame.replaceChildren(text.mediaFailed);
+    };
+    player.src = rawUrl(file);
+    return release;
+  }
+
   if (!isPreviewImage(file)) {
     host.replaceChildren(name, details, download);
     return;
@@ -85,12 +118,17 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile) {
 export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLButtonElement) {
   let version = file.version;
   let revision = 0;
-  renderFile(host, file);
+  let release = renderFile(host, file);
 
+  const showMessage = (message: string) => {
+    release?.();
+    release = undefined;
+    host.textContent = message;
+  };
   const stop = () => {
     revision++;
     exit.disabled = true;
-    host.textContent = text.disconnectedSaved;
+    showMessage(text.disconnectedSaved);
     window.close();
   };
   const disconnect = connectFileSocket({
@@ -102,16 +140,17 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
       if (next === version) return;
       if (next === 'missing') {
         version = next;
-        host.textContent = text.fileMissing;
+        showMessage(text.fileMissing);
         return;
       }
       try {
         const updated = await fetchFile();
         if (id !== revision || !updated.read_only) return;
         version = updated.version;
-        renderFile(host, updated);
+        release?.();
+        release = renderFile(host, updated);
       } catch (err) {
-        if (id === revision) host.textContent = text.loadFailed + String(err);
+        if (id === revision) showMessage(text.loadFailed + String(err));
       }
     },
   });

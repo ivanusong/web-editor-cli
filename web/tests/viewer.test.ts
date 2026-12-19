@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { downloadUrl, rawUrl } from '../src/api.ts';
-import { formatSize, isPreviewImage, selectViewer } from '../src/viewer.ts';
+import { formatSize, isPreviewImage, mediaKind, selectViewer } from '../src/viewer.ts';
 
 const legacy = {
   filename: 'note.MD', path: '/note.MD', asset_key: 'a+b#c',
@@ -60,4 +60,17 @@ test('native image preview accepts common binary bitmaps but rejects SVG, PSD an
 
 test('editable SVG files still open in the source editor', () => {
   expect(selectViewer({ ...legacy, filename: 'logo.svg', content: '<svg/>' }).mode).toBe('source');
+});
+
+test('mediaKind dispatches binary audio and video MIME types only', () => {
+  const { content, ...metadata } = legacy;
+  const file = (mime: string, kind: 'binary' | 'text' = 'binary') => ({
+    ...metadata, kind, mime, size: 10, read_only: true,
+  } as const);
+  expect(mediaKind(file('audio/mpeg'))).toBe('audio');
+  expect(mediaKind(file('video/mp4'))).toBe('video');
+  expect(mediaKind(file('audio/mpeg', 'text'))).toBeUndefined();
+  for (const mime of ['image/png', 'application/octet-stream', 'text/plain', 'audio', 'video']) {
+    expect(mediaKind(file(mime))).toBeUndefined();
+  }
 });

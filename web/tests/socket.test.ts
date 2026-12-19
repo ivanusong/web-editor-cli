@@ -319,11 +319,17 @@ test('read-only view ignores stale metadata after deletion and refreshes on rest
 
 class FakeElement {
   children: FakeElement[] = [];
+  constructor(public tagName = '') {}
   hidden = false;
   src = '';
   href = '';
   download = '';
   textContent = '';
+  controls = false;
+  preload = '';
+  playsInline = false;
+  autoplay = false;
+  calls: string[] = [];
   naturalWidth = 800;
   naturalHeight = 600;
   actual = false;
@@ -331,9 +337,19 @@ class FakeElement {
   onerror?: () => void;
   onload?: () => void;
   onclick?: () => void;
+  play() { this.calls.push('play'); }
+  pause() { this.calls.push('pause'); }
+  load() { this.calls.push('load'); }
+  removeAttribute(name: string) {
+    if (name === 'src') this.src = '';
+    this.calls.push(`removeAttribute:${name}`);
+  }
   append(...nodes: FakeElement[]) { this.children.push(...nodes); }
   replaceChildren(...nodes: FakeElement[]) { this.children = nodes; }
 }
+
+const tree = (root: FakeElement): FakeElement[] =>
+  [root, ...root.children.flatMap(child => child instanceof FakeElement ? tree(child) : [])];
 
 test('read-only image preview falls back to download on error and refreshes on new version', async () => {
   const originalDocument = globalThis.document;
@@ -377,6 +393,59 @@ test('read-only image preview falls back to download on error and refreshes on n
     expect(frame.actual).toBe(false);
     expect(zoom.textContent).toBe(text.actualSize);
     expect(download().href).toBe(downloadUrl(file));
+  } finally {
+    Object.assign(globalThis, { document: originalDocument });
+  }
+});
+
+test('native media players configure, stop on refresh/deletion, and keep download on error', async () => {
+  const originalDocument = globalThis.document;
+  const audio = {
+    filename: 'song.mp3', path: '/song.mp3', asset_key: 'key+1', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'audio/mpeg', size: 128,
+  } as const;
+  const video = { ...audio, filename: 'clip.mp4', path: '/clip.mp4', mime: 'video/mp4', size: 1024 };
+  Object.assign(globalThis, {
+    document: { createElement: (tag: string) => new FakeElement(tag) },
+    fetch: async () => Response.json({ ...video, version: 'v2' }),
+  });
+  const host = new FakeElement();
+  const download = (root: FakeElement, filename: string) =>
+    tree(root).find(el => el.download === filename);
+  try {
+    mountReadOnly(audio, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    const audioPlayer = tree(host).find(el => el.tagName === 'audio')!;
+    expect(audioPlayer.controls).toBe(true);
+    expect(audioPlayer.preload).toBe('metadata');
+    expect(audioPlayer.autoplay).toBeFalsy();
+    expect(audioPlayer.calls).not.toContain('play');
+    expect(audioPlayer.src).toBe(rawUrl(audio));
+    expect(download(host, audio.filename)?.href).toBe(downloadUrl(audio));
+
+    sockets[0].receive({ type: 'file_changed', version: 'v2' });
+    await Bun.sleep(0);
+    expect(audioPlayer.calls).toEqual(['pause', 'removeAttribute:src', 'load']);
+    expect(audioPlayer.src).toBe('');
+    const videoPlayer = tree(host).find(el => el.tagName === 'video')!;
+    expect(videoPlayer.controls).toBe(true);
+    expect(videoPlayer.preload).toBe('metadata');
+    expect(videoPlayer.playsInline).toBe(true);
+    expect(videoPlayer.autoplay).toBeFalsy();
+    expect(videoPlayer.calls).not.toContain('play');
+    expect(videoPlayer.src).toBe(rawUrl({ ...video, version: 'v2' }));
+    expect(download(host, video.filename)?.href).toBe(downloadUrl(video));
+
+    sockets[0].receive({ type: 'file_changed', version: 'missing' });
+    await Bun.sleep(0);
+    expect(videoPlayer.calls).toEqual(['pause', 'removeAttribute:src', 'load']);
+    expect(host.textContent).toBe(text.fileMissing);
+
+    const errorHost = new FakeElement();
+    mountReadOnly(video, errorHost as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    const errorPlayer = tree(errorHost).find(el => el.tagName === 'video')!;
+    errorPlayer.onerror!();
+    expect(tree(errorHost)).not.toContain(errorPlayer);
+    expect(download(errorHost, video.filename)?.href).toBe(downloadUrl(video));
   } finally {
     Object.assign(globalThis, { document: originalDocument });
   }

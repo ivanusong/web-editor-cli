@@ -1268,6 +1268,22 @@ body {
   font-size: var(--ui-13);
 }
 
+.wedit-media-frame {
+  width: 100%;
+}
+
+.wedit-media-frame audio {
+  width: min(100%, 32rem);
+}
+
+.wedit-media-frame video {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  max-height: max(10rem, 100dvh - var(--header-height) - 12rem);
+  background: #000;
+}
+
 .wedit-message-state:has(.wedit-image-frame) {
   height: calc(100dvh - var(--header-height) - env(safe-area-inset-top, 0px));
   padding: var(--space-4);
