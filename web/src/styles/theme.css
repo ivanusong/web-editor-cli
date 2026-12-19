@@ -1,3 +1,10 @@
+:root {
+  --editor-pad-top: 28px;
+  --editor-pad-right: 56px;
+  --editor-pad-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  --editor-pad-left: 56px;
+}
+
 :root,
 html[data-theme='light'] {
   color-scheme: light;
@@ -84,11 +91,6 @@ html[data-theme='light'] {
   --fm-glass-bg: color-mix(in srgb, var(--bg-page) 70%, transparent);
   --fm-glass-border: color-mix(in srgb, var(--border-subtle) 90%, transparent);
   --shadow-overlay: 0 3px 10px rgb(0 0 0 / 10%);
-
-  --editor-pad-top: 28px;
-  --editor-pad-right: 56px;
-  --editor-pad-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
-  --editor-pad-left: 56px;
 
   --wedit-font-sans:
     system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
@@ -1426,9 +1428,9 @@ body {
 
   :root {
     --editor-pad-top: 20px;
-    --editor-pad-right: max(18px, env(safe-area-inset-right, 0px));
+    --editor-pad-right: max(12px, env(safe-area-inset-right, 0px));
     --editor-pad-bottom: calc(88px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
-    --editor-pad-left: max(18px, env(safe-area-inset-left, 0px));
+    --editor-pad-left: max(12px, env(safe-area-inset-left, 0px));
   }
 
   .wedit-topbar .wedit-btn { min-width: var(--control-touch); height: var(--control-touch); }
