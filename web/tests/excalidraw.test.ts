@@ -148,3 +148,51 @@ test('invalid scenes fall back to source before importing the drawing SDK', asyn
     warn.mockRestore();
   }
 });
+
+test('a missing snapshot releases a temporary binary preview without opening an empty editor', async () => {
+  const reload = mock();
+  const release = mock();
+  Object.assign(window.location, { reload });
+  Object.assign(globalThis, {
+    fetch: async () => Response.json({ ...file, version: 'missing', content: '' }),
+  });
+  const host = new FakeElement();
+  mountReadOnly(
+    { ...file, read_only: true, kind: 'binary', mime: 'application/zip', size: 42 },
+    host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement,
+    [{ id: 'binary', matches: () => true, load: () => () => release }],
+  );
+  sockets[0].receive({ type: 'file_changed' });
+  await Bun.sleep(0);
+  expect(reload).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(host.textContent).not.toBe('');
+});
+
+test('a repeated notification for the displayed version cannot strand a refresh', async () => {
+  const versions: string[] = [];
+  const entry: TextPreview = {
+    id: 'drawing', text: true, matches: () => true,
+    load: () => ctx => { versions.push(ctx.file.version); },
+  };
+  Object.assign(globalThis, {
+    fetch: async () => Response.json({ ...file, version: 'v2' }),
+  });
+  mountReadOnly(file, new FakeElement() as unknown as HTMLElement, new EventTarget() as HTMLButtonElement, [entry]);
+  sockets[0].receive({ type: 'file_changed', version: 'v2' });
+  sockets[0].receive({ type: 'file_changed', version: 'v1' });
+  await Bun.sleep(0);
+  expect(versions).toEqual(['v1', 'v2']);
+});
+
+test('drawing fallback offers both source and original download', () => {
+  const host = new FakeElement();
+  const entry: TextPreview = {
+    id: 'drawing', text: true, matches: () => true,
+    load: () => ctx => ctx.fallback('invalid'),
+  };
+  mountReadOnly(file, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement, [entry]);
+  const links = walk(host).map(el => el.href);
+  expect(links.some(url => url.includes('source=1'))).toBe(true);
+  expect(links).toContain('api/raw?s=key&download=1');
+});

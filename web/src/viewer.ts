@@ -98,7 +98,6 @@ function viewerFooter(meta: HTMLElement, ...actions: HTMLElement[]): HTMLElement
 function fileCard(
   file: ReadOnlyFile | FilePayload,
   note?: string,
-  action?: HTMLElement,
 ): HTMLElement {
   const card = document.createElement('div');
   card.className = 'wedit-file-card';
@@ -115,7 +114,8 @@ function fileCard(
     noteEl.textContent = note;
     card.append(noteEl);
   }
-  card.append(action ?? downloadButton(file, true));
+  if (!file.read_only) card.append(sourceEditButton(true));
+  card.append(downloadButton(file, !!file.read_only));
   return card;
 }
 
@@ -128,12 +128,10 @@ function renderFile(
     host.textContent = text.fileMissing;
     return;
   }
+  const fallback = (note?: string) => host.replaceChildren(fileCard(file, note));
   if (!file.read_only) {
     // Text previews render from the loaded body instead of api/raw.
     const entry = matchTextPreview(file, extensions);
-    const fallback = (note?: string) => {
-      host.replaceChildren(fileCard(file, note, sourceEditButton(true)));
-    };
     if (!entry) {
       fallback();
       return;
@@ -152,7 +150,6 @@ function renderFile(
     });
   }
   const entry = resolvePreview(file, extensions);
-  const fallback = (note?: string) => host.replaceChildren(fileCard(file, note));
   if (!entry) {
     fallback();
     return;
@@ -175,6 +172,7 @@ export function mountReadOnly(
   const textPreviewSession = !file.read_only;
   let version = file.version;
   let revision = 0;
+  let refreshing = false;
   let release = renderFile(host, file, extensions);
   let failed: HTMLElement | undefined;
 
@@ -183,6 +181,11 @@ export function mountReadOnly(
     release = undefined;
     failed = undefined;
     host.textContent = message;
+  };
+  const missing = () => {
+    version = 'missing';
+    refreshing = false;
+    showMessage(text.fileMissing);
   };
   const stop = () => {
     revision++;
@@ -193,9 +196,11 @@ export function mountReadOnly(
   // A transient metadata failure keeps the last preview and the download
   // fallback: api/raw ignores the version parameter and serves current bytes.
   const refresh = async (id: number) => {
+    refreshing = true;
     try {
       const updated = await fetchFile();
       if (id !== revision) return;
+      if (updated.version === 'missing') return missing();
       // A read-only binary session reloads when the server lets it edit text again.
       // An editable text preview keeps its session and refreshes in place.
       if (!updated.read_only && !textPreviewSession) {
@@ -203,6 +208,7 @@ export function mountReadOnly(
         return;
       }
       version = updated.version;
+      failed = undefined;
       release?.();
       release = renderFile(host, updated, extensions);
     } catch (err) {
@@ -217,6 +223,8 @@ export function mountReadOnly(
       retry.onclick = () => { if (!exit.disabled) void refresh(++revision); };
       failed.append(text.loadFailed + String(err), retry);
       host.append(failed);
+    } finally {
+      if (id === revision) refreshing = false;
     }
   };
   const disconnect = connectFileSocket({
@@ -224,13 +232,10 @@ export function mountReadOnly(
     onShutdown: stop,
     async onFileChanged(next) {
       if (exit.disabled) return;
+      // During a refresh the displayed version can also mean a real disk revert.
+      if (next === version && !refreshing && !failed) return;
       const id = ++revision;
-      if (next === version) return;
-      if (next === 'missing') {
-        version = next;
-        showMessage(text.fileMissing);
-        return;
-      }
+      if (next === 'missing') return missing();
       await refresh(id);
     },
   });
