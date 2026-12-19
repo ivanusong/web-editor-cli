@@ -964,7 +964,9 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-void bootstrap().catch((err) => {
-  abortFileSocket();
-  console.error('Failed to initialize editor:', err);
-});
+let startup: Promise<void> | undefined;
+
+export function startEditor(): Promise<void> {
+  // A partial startup may already have installed page-wide listeners.
+  return startup ??= bootstrap();
+}

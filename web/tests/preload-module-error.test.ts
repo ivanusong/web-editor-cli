@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 test('closes the prebuilt socket when the main module fails to download', () => {
-  dispatchError(moduleScript('/src/main.ts'));
+  dispatchError(moduleScript('/src/entry.ts'));
   expect(actions).toEqual(['init-failed']);
   expect(sockets[0].readyState).toBe(3);
   expect(window.weditInitialSocket).toBeUndefined();
@@ -69,12 +69,12 @@ test('ignores errors from other resources and the Vite dev client', () => {
 test('does not close a socket already taken over by the editor', () => {
   const state = window.weditInitialSocket!;
   delete window.weditInitialSocket;
-  dispatchError(moduleScript('/src/main.ts'));
+  dispatchError(moduleScript('/src/entry.ts'));
   expect(actions).toEqual([]);
 
   window.weditInitialSocket = state;
   state.detach();
-  dispatchError(moduleScript('/src/main.ts'));
+  dispatchError(moduleScript('/src/entry.ts'));
   expect(actions).toEqual([]);
   expect(sockets[0].readyState).toBe(1);
 });
