@@ -235,6 +235,28 @@ auto_save = "md"             # off 手动保存，md 默认仅 Markdown（含源
     { "<leader>M", "<cmd>WeditToggle<cr>", desc = "Web Live Edit (wedit)" },
   },
   opts = {},
+
+## 鸣谢
+
+wedit 站在以下开源项目的肩膀上，感谢它们的作者与维护者：
+
+| 项目                                                                                                          | 用途                          |
+| :---------------------------------------------------------------------------------------------------------- | :-------------------------- |
+| [Milkdown](https://github.com/Milkdown/milkdown)                                                            | 所见即所得 Markdown 编辑（Crepe） |
+| [CodeMirror](https://codemirror.net/)                                                                       | 源码模式编辑与语法高亮            |
+| [Tokio](https://github.com/tokio-rs/tokio) / [Axum](https://github.com/tokio-rs/axum) / [Hyper](https://github.com/hyperium/hyper) | 异步运行时、本地 HTTP/WebSocket 服务与隧道客户端 |
+| [Tungstenite](https://github.com/snapview/tungstenite-rs) / [rustls](https://github.com/rustls/rustls)         | 中继隧道的 WebSocket 与 TLS      |
+| [notify](https://github.com/notify-rs/notify)                                                               | 磁盘文件变更监听                  |
+| [clap](https://github.com/clap-rs/clap)                                                                     | 命令行参数解析                   |
+| [crossterm](https://github.com/crossterm-rs/crossterm) / [fuzzy-matcher](https://github.com/skim-rs/fuzzy-matcher) | 终端文件选择器与模糊过滤           |
+| [serde](https://github.com/serde-rs/serde) / [toml](https://github.com/toml-rs/toml)                         | 配置文件解析                    |
+| [include_dir](https://github.com/Michael-F-Bryan/include_dir) / [flate2](https://github.com/rust-lang/flate2-rs) | 前端资源内嵌与 gzip 预压缩         |
+| [sha2](https://github.com/RustCrypto/hashes) / [noble-hashes](https://github.com/paulmillr/noble-hashes)       | 内容哈希与保存冲突检测             |
+| [yaml](https://github.com/eemeli/yaml)                                                                      | frontmatter 解析与无损保留       |
+| [Vite](https://github.com/vitejs/vite) / [TypeScript](https://github.com/microsoft/TypeScript) / [Bun](https://github.com/oven-sh/bun) | 前端构建、类型检查与测试           |
+| [Wrangler](https://github.com/cloudflare/workers-sdk)                                                       | Cloudflare Workers 中继一键部署 |
+
+也感谢 Rust 与 TypeScript 生态中无数默默支撑的基础依赖。
 }
 ```
 
