@@ -52,7 +52,7 @@ impl Grid {
         let cap = (width / 2).clamp(16, 36).min(width);
         // Each cell includes two spaces between columns.
         let sizes: Vec<_> = labels.map(|n| (n + 2).min(cap)).collect();
-        let max_cols = (width / 3).min(sizes.len()).max(1);
+        let max_cols = (width / 3).min(sizes.len()).clamp(1, 10);
         for cols in (1..=max_cols).rev() {
             let rows = sizes.len().div_ceil(cols).max(1);
             self.cells.clear();
@@ -211,4 +211,12 @@ fn layout_handles_empty_results_narrow_terminals_and_long_names() {
     assert_eq!(grid.cells, [1]);
     grid.layout(80, [200, 4, 5].into_iter());
     assert_eq!(grid.cells, [36, 6, 7]);
+}
+
+#[test]
+fn wide_terminals_stop_at_ten_columns() {
+    let mut grid = Grid::default();
+    grid.layout(240, [1; 21].into_iter());
+    assert_eq!(grid.cells, [3; 10]);
+    assert_eq!(grid.rows, 3);
 }
