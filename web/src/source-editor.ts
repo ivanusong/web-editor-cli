@@ -243,10 +243,55 @@ export interface SourceEditorOptions {
   lineWrapping: boolean;
   /** undefined keeps the original Markdown mode; null selects plain text. */
   language?: LanguageDescription | null;
+  /** Read-only editors keep viewing tools but omit editing affordances. */
+  readOnly?: boolean;
   /** Called on user edits only; no document text is built, callers read getValue() when needed. */
   onUserChange: () => void;
   /** Called whenever undo/redo availability changes. */
   onHistoryChange?: (state: HistoryState) => void;
+}
+
+export interface SourceEditorExtensionsOptions {
+  useMarkdown: boolean;
+  readOnly: boolean;
+  historyExtension: Extension;
+  languageExtension: Extension;
+  wrapExtension: Extension;
+  themeExtension: Extension;
+  updateListener: Extension;
+}
+
+/** Build the state extensions shared by editing and read-only source views. */
+export function sourceEditorExtensions(options: SourceEditorExtensionsOptions): Extension[] {
+  const { useMarkdown, readOnly } = options;
+  return [
+    EditorView.contentAttributes.of({ 'aria-label': useMarkdown ? text.sourceTitle : text.fileSource }),
+    EditorState.phrases.of(isChinese ? chinesePhrases : {}),
+    EditorState.allowMultipleSelections.of(true),
+    ...(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
+    drawSelection(),
+    useMarkdown || readOnly ? [] : [
+      autocompletion(),
+      EditorState.languageData.of(() => [{ autocomplete: documentWords }]),
+    ],
+    lineNumbers(),
+    foldGutter(),
+    highlightActiveLine(),
+    highlightActiveLineGutter(),
+    readOnly ? [] : options.historyExtension,
+    keymap.of([
+      ...(readOnly ? [] : [indentWithTab, ...historyKeymap]),
+      ...defaultKeymap,
+      ...foldKeymap,
+    ]),
+    options.languageExtension,
+    syntaxHighlighting(sourceHighlightStyle),
+    useMarkdown && !readOnly ? placeholder(text.sourcePlaceholder) : [],
+    options.wrapExtension,
+    options.themeExtension,
+    sourceEditorTheme,
+    options.updateListener,
+  ];
 }
 
 export class SourceEditorController {
@@ -257,6 +302,7 @@ export class SourceEditorController {
   private readonly historyCompartment = new Compartment();
   private readonly onUserChange: () => void;
   private readonly onHistoryChange?: (state: HistoryState) => void;
+  private readonly readOnly: boolean;
   private lastHistoryState: HistoryState = { canUndo: false, canRedo: false };
   private suppressChange = false;
   private lineEnding: string;
@@ -266,6 +312,7 @@ export class SourceEditorController {
   constructor(options: SourceEditorOptions) {
     this.onUserChange = options.onUserChange;
     this.onHistoryChange = options.onHistoryChange;
+    this.readOnly = options.readOnly === true;
     this.lineEnding = detectLineEnding(options.initialValue);
     const useMarkdown = options.language === undefined;
 
@@ -273,35 +320,23 @@ export class SourceEditorController {
       // CodeMirror stores lines internally without terminators; getValue() restores
       // the source file's line ending.
       doc: options.initialValue,
-      extensions: [
-        EditorView.contentAttributes.of({ 'aria-label': useMarkdown ? text.sourceTitle : text.fileSource }),
-        EditorState.phrases.of(isChinese ? chinesePhrases : {}),
-        EditorState.allowMultipleSelections.of(true),
-        drawSelection(),
-        useMarkdown ? [] : [
-          autocompletion(),
-          EditorState.languageData.of(() => [{ autocomplete: documentWords }]),
-        ],
-        lineNumbers(),
-        foldGutter(),
-        highlightActiveLine(),
-        highlightActiveLineGutter(),
-        this.historyCompartment.of(history()),
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...foldKeymap]),
-        this.languageCompartment.of(useMarkdown
+      extensions: sourceEditorExtensions({
+        useMarkdown,
+        readOnly: this.readOnly,
+        historyExtension: this.historyCompartment.of(history()),
+        languageExtension: this.languageCompartment.of(useMarkdown
           ? yamlFrontmatter({ content: markdown({ base: markdownLanguage }) })
           : []),
-        syntaxHighlighting(sourceHighlightStyle),
-        useMarkdown ? placeholder(text.sourcePlaceholder) : [],
-        this.wrapCompartment.of(options.lineWrapping ? EditorView.lineWrapping : []),
-        this.themeCompartment.of(EditorView.darkTheme.of(document.documentElement.dataset.theme === 'dark')),
-        sourceEditorTheme,
-        EditorView.updateListener.of((update) => {
+        wrapExtension: this.wrapCompartment.of(options.lineWrapping ? EditorView.lineWrapping : []),
+        themeExtension: this.themeCompartment.of(
+          EditorView.darkTheme.of(document.documentElement.dataset.theme === 'dark'),
+        ),
+        updateListener: EditorView.updateListener.of((update) => {
           this.notifyHistoryChange();
           if (!update.docChanged || this.suppressChange) return;
           this.onUserChange();
         }),
-      ],
+      }),
     });
 
     this.view = new EditorView({
@@ -342,11 +377,13 @@ export class SourceEditorController {
       this.view.dispatch({
         changes: { from: 0, to: this.view.state.doc.length, insert: text },
         annotations: Transaction.addToHistory.of(false),
-        effects: this.historyCompartment.reconfigure([]),
+        effects: this.readOnly ? [] : this.historyCompartment.reconfigure([]),
       });
-      this.view.dispatch({
-        effects: this.historyCompartment.reconfigure(history()),
-      });
+      if (!this.readOnly) {
+        this.view.dispatch({
+          effects: this.historyCompartment.reconfigure(history()),
+        });
+      }
     } finally {
       this.suppressChange = false;
     }
@@ -354,6 +391,7 @@ export class SourceEditorController {
   }
 
   getHistoryState(): HistoryState {
+    if (this.readOnly) return { canUndo: false, canRedo: false };
     return {
       canUndo: undoDepth(this.view.state) > 0,
       canRedo: redoDepth(this.view.state) > 0,
@@ -361,11 +399,11 @@ export class SourceEditorController {
   }
 
   undo(): boolean {
-    return undo(this.view);
+    return this.readOnly ? false : undo(this.view);
   }
 
   redo(): boolean {
-    return redo(this.view);
+    return this.readOnly ? false : redo(this.view);
   }
 
   private notifyHistoryChange(): void {

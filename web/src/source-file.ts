@@ -13,6 +13,7 @@ export function mountSourceFile(
   initialValue: string,
   onChange: () => void,
   onHistoryChange?: (state: HistoryState) => void,
+  readOnly = false,
 ) {
   const language = detectLanguage(filename);
   let lastEdit = 0;
@@ -22,6 +23,7 @@ export function mountSourceFile(
     initialValue,
     language,
     lineWrapping: wrap,
+    readOnly,
     onUserChange() {
       lastEdit = Date.now();
       onChange();

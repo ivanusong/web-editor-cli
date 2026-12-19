@@ -9,6 +9,7 @@ export interface FileConfig {
   content_width?: number | null;
   text_align?: 'left' | 'justify' | null;
   has_custom_css?: boolean;
+  read_only?: boolean;
 }
 
 interface FileMetadata {

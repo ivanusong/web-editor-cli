@@ -1,16 +1,19 @@
 import { isChinese, text } from './i18n.ts';
 import type { EditorMode } from './editor.ts';
 
-export function shortcutRows(mode: EditorMode, mac: boolean) {
+export function shortcutRows(mode: EditorMode, mac: boolean, readOnly = false) {
   const mod = mac ? '⌘' : 'Ctrl+';
   const alt = mac ? '⌥' : 'Alt+';
   const shift = mac ? '⇧' : 'Shift+';
   const modAlt = mac ? '⌥⌘' : 'Ctrl+Alt+';
   const modShift = mac ? '⇧⌘' : 'Ctrl+Shift+';
-  const rows = [
+  const editingRows = readOnly ? [] : [
     [text.dirty, mod + 'S'],
     [text.undo, mod + 'Z'],
     [text.redo, mac ? '⇧⌘Z' : 'Ctrl+Y'],
+  ];
+  const rows = [
+    ...editingRows,
     ...mode === 'wysiwyg' ? [
       [isChinese ? '加粗' : 'Bold', mod + 'B'],
       [isChinese ? '斜体' : 'Italic', mod + 'I'],

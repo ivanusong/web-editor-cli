@@ -32,6 +32,8 @@ const ICONS = {
 export type FrontmatterPanelOptions = {
   host: HTMLElement;
   parts: FrontmatterParts;
+  /** Read-only panels keep the collapsible property view without edit controls. */
+  readOnly?: boolean;
   /** Called on user edits only with the latest raw YAML string. */
   onChange: (rawYaml: string) => void;
   /** Move focus to the start of the Milkdown body. */
@@ -59,6 +61,7 @@ function make<K extends keyof HTMLElementTagNameMap>(
 
 export class FrontmatterPanel {
   private readonly host: HTMLElement;
+  private readonly readOnly: boolean;
   private readonly onChange: (rawYaml: string) => void;
   private readonly onBodyFocus: () => void;
 
@@ -92,11 +95,16 @@ export class FrontmatterPanel {
 
   constructor(options: FrontmatterPanelOptions) {
     this.host = options.host;
+    this.readOnly = options.readOnly === true;
     this.onChange = options.onChange;
     this.onBodyFocus = options.onBodyFocus;
 
     this.root = make('div', 'wedit-fm');
     this.root.dataset.expanded = 'false';
+    if (this.readOnly) {
+      this.root.classList.add('is-readonly');
+      this.root.dataset.readonly = 'true';
+    }
 
     this.headerEl = make('div', 'wedit-fm-header');
     this.toggleBtn = make('button', 'wedit-fm-toggle');
@@ -185,7 +193,7 @@ export class FrontmatterPanel {
   }
 
   focusLastField(): boolean {
-    if (!this.expanded) return false;
+    if (this.readOnly || !this.expanded) return false;
     if (!this.model.valid || !this.model.isMap || this.model.fields.length === 0) return false;
     const index = this.model.fields.length - 1;
     return this.focusRowControl(index, 'value');
@@ -272,9 +280,13 @@ export class FrontmatterPanel {
   private renderFields(): void {
     this.clearLeaveTimers();
     this.fieldsEl.replaceChildren();
-    this.addBtn.hidden = !this.model.valid || !this.model.isMap;
-    if (this.addBtn.hidden) {
-      this.fieldsEl.textContent = [this.model.error, text.fmSourceHint].filter(Boolean).join(' ');
+    const usable = this.model.valid && this.model.isMap;
+    this.addBtn.hidden = this.readOnly || !usable;
+    if (!usable) {
+      this.fieldsEl.textContent = [
+        this.model.error,
+        this.readOnly ? null : text.fmSourceHint,
+      ].filter(Boolean).join(' ');
       return;
     }
     for (let index = 0; index < this.model.fields.length; index += 1) {
@@ -289,6 +301,26 @@ export class FrontmatterPanel {
     const row = make('div', 'wedit-fm-row');
     row.dataset.type = field.type;
 
+    const keyInput = make('input', 'wedit-fm-key-input');
+    keyInput.type = 'text';
+    keyInput.value = field.key;
+    keyInput.readOnly = this.readOnly;
+    keyInput.setAttribute('spellcheck', 'false');
+    keyInput.setAttribute('autocomplete', 'off');
+    keyInput.setAttribute('autocapitalize', 'off');
+    keyInput.setAttribute('autocorrect', 'off');
+    keyInput.placeholder = text.fmKeyPlaceholder;
+    keyInput.setAttribute('aria-label', text.fmKeyLabel);
+
+    const valueEl = make('div', 'wedit-fm-value');
+    this.populateValue(valueEl, field);
+
+    if (this.readOnly) {
+      row.append(keyInput, valueEl);
+      shell.append(row);
+      return shell;
+    }
+
     const typeBtn = make('button', 'wedit-fm-type-btn');
     typeBtn.type = 'button';
     typeBtn.dataset.action = 'type-menu';
@@ -299,19 +331,6 @@ export class FrontmatterPanel {
     typeBtn.title = `${typeLabel} · ${actionHint}`;
     typeBtn.setAttribute('aria-label', `${typeLabel} · ${actionHint}`);
     typeBtn.innerHTML = ICONS[field.type];
-
-    const keyInput = make('input', 'wedit-fm-key-input');
-    keyInput.type = 'text';
-    keyInput.value = field.key;
-    keyInput.setAttribute('spellcheck', 'false');
-    keyInput.setAttribute('autocomplete', 'off');
-    keyInput.setAttribute('autocapitalize', 'off');
-    keyInput.setAttribute('autocorrect', 'off');
-    keyInput.placeholder = text.fmKeyPlaceholder;
-    keyInput.setAttribute('aria-label', text.fmKeyLabel);
-
-    const valueEl = make('div', 'wedit-fm-value');
-    this.populateValue(valueEl, field);
 
     const deleteBtn = make('button', 'wedit-fm-delete-btn');
     deleteBtn.type = 'button';
@@ -336,6 +355,7 @@ export class FrontmatterPanel {
       }
       input.dataset.kind = field.type;
       input.value = typeof field.value === 'string' ? field.value : '';
+      input.readOnly = this.readOnly;
       input.setAttribute('spellcheck', 'false');
       input.setAttribute('autocomplete', 'off');
       input.setAttribute('autocapitalize', 'off');
@@ -347,13 +367,20 @@ export class FrontmatterPanel {
 
     if (field.type === 'bool') {
       const checked = field.value === true;
-      const sw = make('button', 'wedit-fm-switch');
-      sw.type = 'button';
-      sw.dataset.action = 'toggle-bool';
-      sw.setAttribute('role', 'switch');
+      let sw: HTMLElement;
+      if (this.readOnly) {
+        sw = make('span', 'wedit-fm-switch wedit-fm-switch-static');
+        sw.setAttribute('aria-hidden', 'true');
+      } else {
+        const button = make('button', 'wedit-fm-switch');
+        button.type = 'button';
+        button.dataset.action = 'toggle-bool';
+        button.setAttribute('role', 'switch');
+        button.setAttribute('aria-label', field.key || text.fmSwitchLabel);
+        button.title = text.fmSwitchLabel;
+        sw = button;
+      }
       sw.setAttribute('aria-checked', String(checked));
-      sw.setAttribute('aria-label', field.key || text.fmSwitchLabel);
-      sw.title = text.fmSwitchLabel;
       const thumb = make('span', 'wedit-fm-switch-thumb');
       sw.append(thumb);
       const boolLabel = make('span', 'wedit-fm-bool-label');
@@ -366,22 +393,24 @@ export class FrontmatterPanel {
       const tags = Array.isArray(field.value) ? field.value : [];
       const wrap = make('div', 'wedit-fm-tags');
       for (const tag of tags) wrap.append(this.createTagPill(tag));
-      const input = make('input', 'wedit-fm-tags-input');
-      input.type = 'text';
-      input.setAttribute('spellcheck', 'false');
-      input.setAttribute('autocomplete', 'off');
-      input.setAttribute('autocapitalize', 'off');
-      input.setAttribute('autocorrect', 'off');
-      input.placeholder = text.fmTagPlaceholder;
-      input.setAttribute('aria-label', field.key || text.fmTypeTags);
-      wrap.append(input);
+      if (!this.readOnly) {
+        const input = make('input', 'wedit-fm-tags-input');
+        input.type = 'text';
+        input.setAttribute('spellcheck', 'false');
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('autocapitalize', 'off');
+        input.setAttribute('autocorrect', 'off');
+        input.placeholder = text.fmTagPlaceholder;
+        input.setAttribute('aria-label', field.key || text.fmTypeTags);
+        wrap.append(input);
+      }
       container.append(wrap);
       return;
     }
 
     const preview = make('span', 'wedit-fm-complex-value');
     preview.tabIndex = 0;
-    preview.title = text.fmSourceHint;
+    if (!this.readOnly) preview.title = text.fmSourceHint;
     const complexLabel = this.complexLabel(field);
     const badge = make('span', 'wedit-fm-complex-badge');
     badge.textContent = complexLabel;
@@ -397,6 +426,10 @@ export class FrontmatterPanel {
     if (entering) pill.classList.add('is-entering');
     const label = make('span', 'wedit-fm-pill-text');
     label.textContent = tag;
+    if (this.readOnly) {
+      pill.append(label);
+      return pill;
+    }
     const remove = make('button', 'wedit-fm-pill-remove');
     remove.type = 'button';
     remove.dataset.action = 'remove-tag';
@@ -436,7 +469,7 @@ export class FrontmatterPanel {
   }
 
   private applyEdit(nextRaw: string): void {
-    if (nextRaw === this.rawYaml) return;
+    if (this.readOnly || nextRaw === this.rawYaml) return;
     this.rawYaml = nextRaw;
     this.model = parseFrontmatterModel(nextRaw);
     this.dismissUndoToast();
@@ -445,6 +478,7 @@ export class FrontmatterPanel {
   }
 
   private handleFieldsClick = (event: MouseEvent): void => {
+    if (this.readOnly) return;
     const target = event.target as HTMLElement | null;
     if (!target) return;
     const shell = target.closest<HTMLElement>('.wedit-fm-row-shell');
@@ -480,6 +514,7 @@ export class FrontmatterPanel {
   };
 
   private handleFieldsInput = (event: Event): void => {
+    if (this.readOnly) return;
     const target = event.target as HTMLElement | null;
     if (!(target instanceof HTMLInputElement)) return;
     const shell = target.closest<HTMLElement>('.wedit-fm-row-shell');
@@ -534,6 +569,7 @@ export class FrontmatterPanel {
   }
 
   private handleFieldsFocusOut = (event: FocusEvent): void => {
+    if (this.readOnly) return;
     const target = event.target as HTMLElement | null;
     if (!(target instanceof HTMLInputElement)) return;
     const shell = target.closest<HTMLElement>('.wedit-fm-row-shell');
@@ -584,6 +620,7 @@ export class FrontmatterPanel {
   }
 
   private removeTag(index: number, actionEl: HTMLElement): void {
+    if (this.readOnly) return;
     const field = this.model.fields[index];
     if (!field || field.type !== 'tags' || !Array.isArray(field.value)) return;
     const pill = actionEl.closest<HTMLElement>('.wedit-fm-pill');
@@ -601,6 +638,7 @@ export class FrontmatterPanel {
   }
 
   private removeLastTag(index: number, wrap: HTMLElement): void {
+    if (this.readOnly) return;
     const field = this.model.fields[index];
     if (!field || field.type !== 'tags' || !Array.isArray(field.value) || field.value.length === 0) {
       return;
@@ -614,6 +652,7 @@ export class FrontmatterPanel {
   }
 
   private toggleBool(index: number, button: HTMLButtonElement): void {
+    if (this.readOnly) return;
     const field = this.model.fields[index];
     if (!field || field.type !== 'bool') return;
     const next = field.value !== true;
@@ -626,7 +665,7 @@ export class FrontmatterPanel {
   }
 
   private handleFieldsKeyDown = (event: KeyboardEvent): void => {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (this.readOnly || event.isComposing || event.keyCode === 229) return;
     const target = event.target as HTMLElement | null;
     if (!(target instanceof HTMLInputElement || target instanceof HTMLButtonElement)) return;
     const shell = target.closest<HTMLElement>('.wedit-fm-row-shell');
@@ -730,6 +769,7 @@ export class FrontmatterPanel {
   }
 
   private addProperty(): void {
+    if (this.readOnly) return;
     const existing = new Set(this.model.fields.map((field) => field.key));
     let key = 'property';
     let suffix = 2;
@@ -764,6 +804,7 @@ export class FrontmatterPanel {
   }
 
   private changeType(index: number, nextType: EditableFrontmatterKind): void {
+    if (this.readOnly) return;
     const nextRaw = changeFrontmatterFieldType(this.rawYaml, index, nextType);
     if (nextRaw === this.rawYaml) return;
     this.rawYaml = nextRaw;
@@ -791,6 +832,7 @@ export class FrontmatterPanel {
   }
 
   private deleteField(index: number): void {
+    if (this.readOnly) return;
     const field = this.model.fields[index];
     if (!field) return;
     const beforeRaw = this.rawYaml;
@@ -985,6 +1027,7 @@ export class FrontmatterPanel {
   }
 
   private undoDelete(): void {
+    if (this.readOnly) return;
     const snapshot = this.undoSnapshot;
     if (snapshot === null) return;
     this.clearToast();
@@ -1030,6 +1073,7 @@ export class FrontmatterPanel {
     trigger: HTMLButtonElement,
     field: FrontmatterFieldModel,
   ): void {
+    if (this.readOnly) return;
     if (this.menuEl && this.menuTrigger === trigger) {
       this.closeMenu();
       return;

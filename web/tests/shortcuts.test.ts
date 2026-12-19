@@ -16,3 +16,19 @@ test('shortcut help follows the active mode and platform', () => {
     }
   }
 });
+
+test('read-only shortcut help drops save, undo and redo rows', () => {
+  for (const mac of [true, false]) {
+    const visual = shortcutRows('wysiwyg', mac, true);
+    const source = shortcutRows('source', mac, true);
+    expect(visual.match(/<kbd>/g)).toHaveLength(7);
+    expect(source.match(/<kbd>/g)).toHaveLength(6);
+    for (const rows of [visual, source]) {
+      expect(rows).not.toContain(`<kbd>${mac ? '⌘S' : 'Ctrl+S'}</kbd>`);
+      expect(rows).not.toContain(`<kbd>${mac ? '⌘Z' : 'Ctrl+Z'}</kbd>`);
+      expect(rows).not.toContain(`<kbd>${mac ? '⇧⌘Z' : 'Ctrl+Y'}</kbd>`);
+    }
+    expect(visual).toContain(mac ? '⌘B' : 'Ctrl+B');
+    expect(source).toContain(mac ? '⌥↑' : 'Alt+↑');
+  }
+});

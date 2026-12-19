@@ -99,6 +99,8 @@ export interface EditorControllerOptions {
   sourceHost: HTMLElement;
   sourceEditorHost: HTMLElement;
   initialContent: string;
+  /** Read-only Markdown view: keep viewing tools, disable all editing affordances. */
+  readOnly?: boolean;
   /** Called on user edits only; no content is serialized, callers read getContent() when needed. */
   onUserChange: () => void;
   /** Called whenever undo/redo availability changes for the active editor mode. */
@@ -119,6 +121,7 @@ export class MarkdownEditorController {
   /** Serialized body cache; any doc change invalidates it, so frontmatter-only edits stay cheap. */
   private bodyMarkdownCache: string | null = null;
   private readonly initialContent: string;
+  private readonly readOnly: boolean;
   private readonly dirtyTracker: MarkdownDirtyTracker<ProseMirrorNode>;
   private readonly wysiwygHost: HTMLElement;
   private readonly sourceHost: HTMLElement;
@@ -137,7 +140,9 @@ export class MarkdownEditorController {
     this.wysiwygHost = options.wysiwygHost;
     this.sourceHost = options.sourceHost;
     this.sourceEditorHost = options.sourceEditorHost;
+    this.readOnly = options.readOnly === true;
     this.onUserChange = () => {
+      if (this.readOnly) return;
       this.lastUserEditAt = Date.now();
       options.onUserChange();
     };
@@ -150,7 +155,9 @@ export class MarkdownEditorController {
     this.frontmatterPanel = new FrontmatterPanel({
       host: options.frontmatterHost,
       parts: this.fmState,
+      readOnly: this.readOnly,
       onChange: (rawYaml) => {
+        if (this.readOnly) return;
         this.fmState = { ...this.fmState, frontmatter: rawYaml };
         this.onUserChange();
       },
@@ -172,22 +179,26 @@ export class MarkdownEditorController {
         [Crepe.Feature.ImageBlock]: {
           ...(isChinese && zhCrepeFeatures[Crepe.Feature.ImageBlock]),
           proxyDomURL: (url) => resolveAssetUrl(url),
-          onUpload: (file) => uploadImage(file),
-          inlineOnUpload: (file) => uploadImage(file),
-          blockOnUpload: (file) => uploadImage(file),
+          ...(this.readOnly ? {} : {
+            onUpload: (file: File) => uploadImage(file),
+            inlineOnUpload: (file: File) => uploadImage(file),
+            blockOnUpload: (file: File) => uploadImage(file),
+          }),
         },
       },
     });
 
-    this.crepe.editor
-      .config(configureHeadingBackspace)
-      .config((ctx) => {
-        ctx.update(uploadConfig.key, (prev) => ({
-          ...prev,
-          uploader: attachmentUploader,
-        }));
-      })
-      .use(upload);
+    const crepeEditor = this.crepe.editor.config(configureHeadingBackspace);
+    if (!this.readOnly) {
+      crepeEditor
+        .config((ctx) => {
+          ctx.update(uploadConfig.key, (prev) => ({
+            ...prev,
+            uploader: attachmentUploader,
+          }));
+        })
+        .use(upload);
+    }
 
     this.crepe.on((listener) => {
       // Mark edits before a mode switch or socket update can race the debounced listener.
@@ -305,6 +316,7 @@ export class MarkdownEditorController {
 
   async mount(): Promise<void> {
     await this.crepe.create();
+    if (this.readOnly) this.crepe.setReadonly(true);
     this.mounted = true;
     this.outline = this.crepe.editor.action(ctx => installOutline(this.wysiwygHost, ctx.get(editorViewCtx)));
     const initialDoc = this.getCurrentWysiwygDoc();
@@ -331,6 +343,7 @@ export class MarkdownEditorController {
   }
 
   undo(): boolean {
+    if (this.readOnly) return false;
     if (this.mode === 'source') {
       return this.sourceEditor?.undo() ?? false;
     }
@@ -342,6 +355,7 @@ export class MarkdownEditorController {
   }
 
   redo(): boolean {
+    if (this.readOnly) return false;
     if (this.mode === 'source') {
       return this.sourceEditor?.redo() ?? false;
     }
@@ -386,6 +400,7 @@ export class MarkdownEditorController {
             parent: this.sourceEditorHost,
             initialValue: '',
             lineWrapping: this.sourceLineWrapping,
+            readOnly: this.readOnly,
             onUserChange: () => {
               if (this.suppressExternal || this.mode !== 'source') return;
               this.onUserChange();

@@ -342,6 +342,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const initialFile = viewer.file;
+  const readOnly = initialFile.config?.read_only === true;
   const customFontFamily = initialFile.config?.font_family?.trim();
   if (customFontFamily) {
     document.documentElement.style.setProperty('--wedit-font-sans', customFontFamily);
@@ -372,7 +373,8 @@ async function bootstrap(): Promise<void> {
   let exiting = false;
 
   const hasUnsavedChanges = () =>
-    (!!pendingExternal && pendingExternal !== 'read-only') || isDirty || savingContent !== null || saveStatus === 'error';
+    !readOnly
+    && ((!!pendingExternal && pendingExternal !== 'read-only') || isDirty || savingContent !== null || saveStatus === 'error');
 
   const resetCopyButton = () => {
     if (copyFeedbackTimer !== null) {
@@ -465,9 +467,22 @@ async function bootstrap(): Promise<void> {
     ui.exitBtn.disabled = stopped || exiting || saveStatus === 'saving';
   };
 
+  const renderReadOnlyStatus = () => {
+    ui.status.hidden = false;
+    ui.status.dataset.state = 'read-only';
+    ui.status.innerHTML = `<span class="wedit-status-label">${text.readOnly}</span>`;
+    ui.status.title = text.readOnly;
+    ui.saveBtn.hidden = true;
+  };
+
   const setSaveStatus = (next: SaveStatus) => {
     if (stopped) return;
     saveStatus = next;
+    if (readOnly) {
+      renderReadOnlyStatus();
+      updateExitButton();
+      return;
+    }
     ui.status.hidden = !!pendingExternal || next === 'dirty';
     ui.status.dataset.state = next;
     ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
@@ -516,7 +531,7 @@ async function bootstrap(): Promise<void> {
 
   const saveNow = async (force: boolean, snapshot?: string): Promise<boolean> => {
     clearSaveTimer();
-    if (composing || stopped || !editor || pendingExternal || (!force && !isDirty)) return false;
+    if (readOnly || composing || stopped || !editor || pendingExternal || (!force && !isDirty)) return false;
     if (savingContent !== null) {
       if (force) resaveRequested = true;
       return false;
@@ -632,11 +647,13 @@ async function bootstrap(): Promise<void> {
   appRoot.addEventListener('focusout', finishComposition, true);
 
   const renderHistoryButtons = (state: HistoryState) => {
+    if (readOnly) return;
     ui.undoBtn.disabled = !state.canUndo;
     ui.redoBtn.disabled = !state.canRedo;
   };
 
   const handleUserChange = () => {
+    if (readOnly) return;
     isDirty = true;
     if (stopped) {
       renderDisconnectBanner(true);
@@ -647,7 +664,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const renderShortcuts = (mode: EditorMode) => {
-    ui.shortcuts.innerHTML = shortcutRows(mode, /Mac|iPhone|iPad/.test(navigator.platform));
+    ui.shortcuts.innerHTML = shortcutRows(mode, /Mac|iPhone|iPad/.test(navigator.platform), readOnly);
     ui.help.hidden = false;
   };
 
@@ -660,6 +677,7 @@ async function bootstrap(): Promise<void> {
       sourceHost: ui.sourceHost,
       sourceEditorHost: ui.sourceEditorHost,
       initialContent: initialFile.content,
+      readOnly,
       onUserChange: handleUserChange,
       onHistoryChange: renderHistoryButtons,
     });
@@ -714,22 +732,30 @@ async function bootstrap(): Promise<void> {
       initialFile.content,
       handleUserChange,
       renderHistoryButtons,
+      readOnly,
     );
   }
 
-  ui.undoBtn.hidden = false;
-  ui.redoBtn.hidden = false;
-  renderHistoryButtons(editor.getHistoryState());
-  ui.undoBtn.addEventListener('click', () => {
-    if (!editor || ui.undoBtn.disabled) return;
-    editor.undo();
+  if (!readOnly) {
+    ui.undoBtn.hidden = false;
+    ui.redoBtn.hidden = false;
     renderHistoryButtons(editor.getHistoryState());
-  });
-  ui.redoBtn.addEventListener('click', () => {
-    if (!editor || ui.redoBtn.disabled) return;
-    editor.redo();
-    renderHistoryButtons(editor.getHistoryState());
-  });
+    ui.undoBtn.addEventListener('click', () => {
+      if (!editor || ui.undoBtn.disabled) return;
+      editor.undo();
+      renderHistoryButtons(editor.getHistoryState());
+    });
+    ui.redoBtn.addEventListener('click', () => {
+      if (!editor || ui.redoBtn.disabled) return;
+      editor.redo();
+      renderHistoryButtons(editor.getHistoryState());
+    });
+  } else {
+    ui.saveBtn.hidden = true;
+    ui.autoSaveBtn.hidden = true;
+    ui.undoBtn.hidden = true;
+    ui.redoBtn.hidden = true;
+  }
 
   const renderWrapButton = (enabled: boolean) => {
     ui.wrapBtn.setAttribute('aria-checked', String(enabled));
@@ -745,20 +771,26 @@ async function bootstrap(): Promise<void> {
   ui.loadingEl.hidden = true;
   setSaveStatus('saved');
 
-  ui.autoSaveBtn.hidden = false;
-  ui.autoSaveBtn.setAttribute('aria-checked', String(autoSave));
-  ui.autoSaveBtn.addEventListener('click', () => {
-    autoSave = !autoSave;
+  if (!readOnly) {
+    ui.autoSaveBtn.hidden = false;
     ui.autoSaveBtn.setAttribute('aria-checked', String(autoSave));
-    if (isDirty && !composing && !pendingExternal) scheduleAfterEdit();
-  });
+    ui.autoSaveBtn.addEventListener('click', () => {
+      autoSave = !autoSave;
+      ui.autoSaveBtn.setAttribute('aria-checked', String(autoSave));
+      if (isDirty && !composing && !pendingExternal) scheduleAfterEdit();
+    });
 
-  ui.saveBtn.addEventListener('click', () => {
-    void saveNow(true);
-  });
+    ui.saveBtn.addEventListener('click', () => {
+      void saveNow(true);
+    });
+  }
 
   ui.exitBtn.addEventListener('click', () => {
     if (stopped || exiting || savingContent !== null) return;
+    if (readOnly) {
+      void exitNow('direct');
+      return;
+    }
     reconcileDirtyState();
     if (hasUnsavedChanges()) {
       openExitDialog();
@@ -807,7 +839,7 @@ async function bootstrap(): Promise<void> {
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
-      if (isExitDialogOpen()) return;
+      if (readOnly || isExitDialogOpen()) return;
       void saveNow(true);
     }
   });
@@ -927,6 +959,31 @@ async function bootstrap(): Promise<void> {
     if (id !== refreshId || stopped || !editor) return;
     if (composing) {
       deferredVersion = version;
+      return;
+    }
+    if (readOnly) {
+      if (disk.version === 'missing') {
+        baseVersion = disk.version;
+        pendingExternal = null;
+        ui.bannerEl.querySelector('span')!.textContent = text.fileMissing;
+        ui.readBtn.hidden = true;
+        ui.reloadBtn.hidden = true;
+        ui.keepBtn.hidden = true;
+        ui.copyContentBtn.hidden = true;
+        ui.bannerEl.hidden = false;
+        return;
+      }
+      if (disk.version === baseVersion) {
+        pendingExternal = null;
+        ui.bannerEl.hidden = true;
+        return;
+      }
+      editor.applyExternalContent(disk.content);
+      lastSavedContent = disk.content;
+      baseVersion = disk.version;
+      isDirty = false;
+      pendingExternal = null;
+      ui.bannerEl.hidden = true;
       return;
     }
     if (disk.version === baseVersion) {

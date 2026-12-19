@@ -52,7 +52,10 @@ struct PostCursorRequest {
 
 #[derive(Clone)]
 pub struct AppState {
+    /// Binary or oversized files: clearing `content` in GET /api/file and remote page mode.
     pub read_only: bool,
+    /// CLI `--read-only`: keep content editable-looking for viewers but reject all writes.
+    pub cli_read_only: bool,
     pub remote_page: Option<Bytes>,
     pub access_key: String,
     pub uploads: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
@@ -90,6 +93,7 @@ pub struct AppState {
 #[derive(Clone, Debug, Serialize)]
 pub struct FileConfigResponse {
     pub auto_save: crate::config::AutoSaveMode,
+    pub read_only: bool,
     pub font_family: Option<String>,
     pub font_size: Option<u16>,
     pub line_height: Option<f32>,
@@ -226,7 +230,12 @@ async fn get_file(State(state): State<AppState>) -> Response {
         path: state.file_path.display().to_string(),
         filename: state.filename,
         config: FileConfigResponse {
-            auto_save: state.auto_save,
+            auto_save: if state.cli_read_only {
+                crate::config::AutoSaveMode::Off
+            } else {
+                state.auto_save
+            },
+            read_only: state.cli_read_only,
             font_family: state.font_family,
             font_size: state.font_size,
             line_height: state.line_height,
@@ -410,6 +419,12 @@ fn replace_file(path: &Path, base_version: &str, content: &str) -> std::io::Resu
 }
 
 async fn put_file(State(state): State<AppState>, Json(req): Json<PutFileRequest>) -> Response {
+    if state.cli_read_only {
+        return json_error(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "read-only mode: editing is disabled",
+        );
+    }
     if state.read_only {
         return json_error(StatusCode::FORBIDDEN, "read-only file");
     }
@@ -580,6 +595,12 @@ async fn upload_asset(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
+    if state.cli_read_only {
+        return json_error(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "read-only mode: uploads are disabled",
+        );
+    }
     if state.read_only || !is_markdown(&state.file_path) {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -1247,12 +1268,32 @@ pub(crate) mod tests {
         close_grace_ms: Option<u64>,
         auto_save: crate::config::AutoSaveMode,
     ) -> (std::net::SocketAddr, AppState) {
+        spawn_test_server_with_read_only(
+            file_path,
+            assets_dir,
+            font_family,
+            close_grace_ms,
+            auto_save,
+            false,
+        )
+        .await
+    }
+
+    async fn spawn_test_server_with_read_only(
+        file_path: PathBuf,
+        assets_dir: String,
+        font_family: Option<String>,
+        close_grace_ms: Option<u64>,
+        auto_save: crate::config::AutoSaveMode,
+        cli_read_only: bool,
+    ) -> (std::net::SocketAddr, AppState) {
         let base_dir = file_path.parent().unwrap().to_path_buf();
         let filename = file_path.file_name().unwrap().to_string_lossy().to_string();
         let (events_tx, _) = broadcast::channel(16);
         let (shutdown_tx, _) = watch::channel(false);
         let state = AppState {
             read_only: false,
+            cli_read_only,
             remote_page: None,
             uploads: Default::default(),
             access_key: "test-key".into(),
@@ -1984,6 +2025,63 @@ pub(crate) mod tests {
             let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(parsed["config"]["auto_save"], expected);
         }
+    }
+
+    #[tokio::test]
+    async fn cli_read_only_serves_content_and_rejects_writes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("note.md");
+        let original = "# Read only\n\nbody";
+        std::fs::write(&path, original).unwrap();
+        let (addr, state) = spawn_test_server_with_read_only(
+            path.clone(),
+            String::new(),
+            None,
+            None,
+            crate::config::AutoSaveMode::Markdown,
+            true,
+        )
+        .await;
+        assert!(state.cli_read_only);
+        assert!(!state.read_only);
+
+        let (status, _, body) = http_request(addr, "GET", "/api/file", None).await;
+        assert_eq!(status, 200);
+        let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed["content"], original);
+        assert_eq!(parsed["read_only"], false);
+        assert_eq!(parsed["config"]["read_only"], true);
+        assert_eq!(parsed["config"]["auto_save"], "off");
+        let version = parsed["version"].as_str().unwrap();
+
+        let payload = serde_json::json!({
+            "base_version": version,
+            "content": "changed",
+        })
+        .to_string();
+        let (status, _, body) = http_request(addr, "PUT", "/api/file", Some(&payload)).await;
+        assert_eq!(status, 405);
+        let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert!(err["error"].as_str().unwrap().contains("read-only"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+
+        let entries_before = std::fs::read_dir(tmp.path()).unwrap().count();
+        let (status, _, body) = http_upload(
+            addr,
+            "/api/upload?filename=pic.png",
+            Some("image/png"),
+            b"new image",
+        )
+        .await;
+        assert_eq!(status, 405);
+        let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert!(err["error"].as_str().unwrap().contains("read-only"));
+        assert!(!tmp.path().join("pic.png").exists());
+        assert_eq!(
+            std::fs::read_dir(tmp.path()).unwrap().count(),
+            entries_before
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     }
 
     #[tokio::test]

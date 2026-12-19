@@ -115,6 +115,10 @@ pub struct CliOverrides {
     #[arg(long)]
     pub no_open: bool,
 
+    /// Open the file in read-only mode
+    #[arg(long)]
+    pub read_only: bool,
+
     /// Port to listen on (defaults to first available in 4101-4199; 0 for system-assigned free port)
     #[arg(short, long)]
     pub port: Option<u16>,

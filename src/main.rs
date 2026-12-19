@@ -521,6 +521,15 @@ async fn main() {
         }
     };
 
+    if cli.options.read_only && initial_version == "missing" {
+        let message = format!(
+            "cannot open {} in read-only mode: file does not exist",
+            file_path.display()
+        );
+        error!(path = %file_path.display(), "read-only target file does not exist");
+        fail_startup(detach_child, &message);
+    }
+
     let last_version = Arc::new(RwLock::new(initial_version));
     let (events_tx, _) = broadcast::channel(32);
 
@@ -563,6 +572,7 @@ async fn main() {
         exit_reason: Arc::new(Mutex::new(None)),
         pending_nav_at: Arc::new(Mutex::new(None)),
         read_only,
+        cli_read_only: cli.options.read_only,
         remote_page: assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms, read_only),
         auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
@@ -931,6 +941,10 @@ mod tests {
         assert_eq!(cli.options.port, Some(8080));
         assert_eq!(cli.options.host.as_deref(), Some("127.0.0.1"));
         assert!(cli.verbose);
+
+        let read_only = Cli::try_parse_from(["wedit", "README.md", "--read-only"]).unwrap();
+        assert!(read_only.options.read_only);
+        assert!(Cli::try_parse_from(["wedit", "README.md", "-r"]).is_err());
 
         let detached = Cli::try_parse_from(["wedit", "notes.md", "-d"]).unwrap();
         assert!(detached.detach);
