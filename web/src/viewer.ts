@@ -75,37 +75,83 @@ function previewFont(host: HTMLElement, file: ReadOnlyFile) {
   };
 }
 
+// Static glyphs only (no user input), so innerHTML is safe here.
+const icon = (path: string, size: number) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const DOWNLOAD_ICON = icon('M12 17V3 M6 11l6 6 6-6 M19 21H5', 14);
+const FILE_ICON = icon('M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4', 20);
+
+// The read-only notice lives in the topbar status; viewer meta stays mime + size.
+function viewerMeta(file: ReadOnlyFile): HTMLElement {
+  const meta = document.createElement('span');
+  meta.className = 'wedit-viewer-meta';
+  meta.textContent = `${file.mime} · ${formatSize(file.size)}`;
+  return meta;
+}
+
+function downloadButton(file: ReadOnlyFile, primary = false): HTMLAnchorElement {
+  const download = document.createElement('a');
+  download.href = downloadUrl(file);
+  download.download = file.filename;
+  download.className = primary ? 'wedit-btn wedit-btn-primary' : 'wedit-btn';
+  download.innerHTML = DOWNLOAD_ICON;
+  download.append(text.downloadOriginal);
+  return download;
+}
+
+function viewerFooter(meta: HTMLElement, ...actions: HTMLElement[]): HTMLElement {
+  const footer = document.createElement('div');
+  footer.className = 'wedit-viewer-footer';
+  const bar = document.createElement('div');
+  bar.className = 'wedit-viewer-actions';
+  bar.append(...actions);
+  footer.append(meta, bar);
+  return footer;
+}
+
+// Fallback for files without an inline preview: download is the primary action.
+function fileCard(file: ReadOnlyFile, note?: string): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'wedit-file-card';
+  const tile = document.createElement('div');
+  tile.className = 'wedit-file-icon';
+  tile.innerHTML = FILE_ICON;
+  const name = document.createElement('div');
+  name.className = 'wedit-file-name';
+  name.textContent = file.filename;
+  card.append(tile, name, viewerMeta(file));
+  if (note) {
+    const noteEl = document.createElement('div');
+    noteEl.className = 'wedit-file-note';
+    noteEl.textContent = note;
+    card.append(noteEl);
+  }
+  card.append(downloadButton(file, true));
+  return card;
+}
+
 function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undefined {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
     return;
   }
-  const name = document.createElement('strong');
-  name.textContent = file.filename;
-  const details = document.createElement('span');
-  details.textContent = [file.mime, formatSize(file.size), text.readOnly].join(' · ');
-  const download = document.createElement('a');
-  download.href = downloadUrl(file);
-  download.download = file.filename;
-  download.textContent = text.downloadOriginal;
-  download.className = 'wedit-btn';
   const doc = documentKind(file);
   if (doc === 'pdf' && file.can_embed) {
     if (navigator.pdfViewerEnabled === false) {
-      host.replaceChildren(name, text.pdfUnavailable, details, download);
+      host.replaceChildren(fileCard(file, text.pdfUnavailable));
       return;
     }
     const frame = document.createElement('iframe');
     frame.className = 'wedit-pdf-frame';
     frame.title = file.filename;
     frame.src = rawUrl(file);
-    host.replaceChildren(frame, details, download);
+    host.replaceChildren(frame, viewerFooter(viewerMeta(file), downloadButton(file)));
     return;
   }
   if (doc === 'font') {
     const label = document.createElement('label');
     label.className = 'wedit-font-preview';
-    host.replaceChildren(name, label, details, download);
+    host.replaceChildren(label, viewerFooter(viewerMeta(file), downloadButton(file)));
     return previewFont(label, file);
   }
 
@@ -118,7 +164,7 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
     const frame = document.createElement('div');
     frame.className = 'wedit-media-frame';
     frame.append(player);
-    host.replaceChildren(name, frame, details, download);
+    host.replaceChildren(frame, viewerFooter(viewerMeta(file), downloadButton(file)));
 
     // Detaching the element alone can leave playback and range requests running.
     const release = () => {
@@ -137,7 +183,7 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
   }
 
   if (!isPreviewImage(file)) {
-    host.replaceChildren(name, details, download);
+    host.replaceChildren(fileCard(file));
     return;
   }
 
@@ -147,8 +193,7 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
   image.alt = file.filename;
   image.decoding = 'async';
   frame.append(image);
-  const actions = document.createElement('div');
-  actions.className = 'wedit-image-actions';
+  const meta = viewerMeta(file);
   const zoom = document.createElement('button');
   zoom.type = 'button';
   zoom.className = 'wedit-btn';
@@ -158,17 +203,16 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
     const actual = frame.classList.toggle('is-actual');
     zoom.textContent = actual ? text.fitImage : text.actualSize;
   };
-  actions.append(zoom, download);
-  host.replaceChildren(frame, details, actions);
+  host.replaceChildren(frame, viewerFooter(meta, zoom, downloadButton(file)));
 
   // Each refresh owns its nodes. A late decode cannot replace a newer preview.
   image.onload = () => {
-    details.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${details.textContent}`;
+    meta.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${meta.textContent}`;
     zoom.hidden = false;
   };
   image.onerror = () => {
     frame.className = '';
-    frame.replaceChildren(name, ' · ', text.imageFailed);
+    frame.replaceChildren(text.imageFailed);
   };
   image.src = rawUrl(file);
 }

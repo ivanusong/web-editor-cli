@@ -1349,13 +1349,87 @@ body {
   max-height: none;
 }
 
-.wedit-image-actions {
+/* Shared bottom bar for every inline preview: meta left, actions right in
+   full-height viewers (image/PDF), centered under content-sized previews. */
+.wedit-viewer-footer {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+  width: min(100%, 48rem);
+}
+
+.wedit-message-state:has(.wedit-image-frame, .wedit-pdf-frame) .wedit-viewer-footer {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.wedit-viewer-meta {
+  color: var(--text-muted);
+  font-size: var(--ui-12);
+  overflow-wrap: anywhere;
+}
+
+.wedit-viewer-actions {
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
 }
 
-.wedit-image-actions a {
+.wedit-viewer-actions a {
   text-decoration: none;
+}
+
+/* Page-level actions follow the dialog button spec, not the compact topbar one. */
+.wedit-viewer-footer .wedit-btn,
+.wedit-file-card .wedit-btn {
+  height: var(--control-regular);
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--ui-13);
+}
+
+.wedit-viewer-footer .wedit-btn svg,
+.wedit-file-card .wedit-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.wedit-file-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.wedit-file-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+}
+
+.wedit-file-name {
+  max-width: min(100%, 30rem);
+  color: var(--text-primary);
+  font-size: var(--ui-14);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.wedit-file-note {
+  color: var(--text-muted);
+  font-size: var(--ui-12);
 }
 
 .wedit-viewer-error {
@@ -1550,6 +1624,8 @@ body {
   .wedit-dialog-close { width: var(--control-touch); height: var(--control-touch); }
   .wedit-topbar .wedit-status[data-state='disconnected'] { height: var(--control-compact); }
   .wedit-dialog-actions .wedit-btn { height: var(--control-touch); }
+  .wedit-viewer-footer .wedit-btn,
+  .wedit-file-card .wedit-btn { height: var(--control-touch); }
 
   .wedit-banner .wedit-btn {
     height: var(--control-touch);

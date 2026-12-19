@@ -285,20 +285,15 @@ test('read-only view ignores stale metadata after deletion and refreshes on rest
     filename: 'data.bin', path: '/data.bin', asset_key: 'key', version: 'v1',
     mtime_ms: 1, kind: 'binary', read_only: true, mime: 'application/octet-stream', size: 5,
   } as const;
-  const host = {
-    textContent: '',
-    replaceChildren(...nodes: HTMLElement[]) {
-      this.textContent = nodes.map(node => node.textContent).join(' ');
-    },
-  };
+  const host = new FakeElement();
   const pending = Promise.withResolvers<Response>();
   let requests = 0;
   Object.assign(globalThis, {
-    document: { createElement: () => ({}) },
+    document: { createElement: () => new FakeElement() },
     fetch: () => ++requests === 1 ? pending.promise : Promise.resolve(Response.json({ ...file, version: 'v3', size: 1024 })),
   });
   try {
-    mountReadOnly(file, host as HTMLElement, new EventTarget() as HTMLButtonElement);
+    mountReadOnly(file, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
     const changed = (version: string) => sockets[0].receive({ type: 'file_changed', version });
     changed('v1');
     expect(requests).toBe(0);
@@ -327,7 +322,10 @@ class FakeElement {
   href = '';
   download = '';
   #text = '';
-  get textContent() { return this.#text; }
+  // Nested viewer nodes (file card, footer) carry their text in children.
+  get textContent() {
+    return this.#text + this.children.map(child => typeof child === 'string' ? child : child.textContent).join('');
+  }
   set textContent(value: string) { this.#text = value; this.children = []; }
   controls = false;
   preload = '';
@@ -380,7 +378,8 @@ test('read-only image preview falls back to download on error and refreshes on n
       return Promise.resolve(Response.json({ ...file, version: 'v2', size: 256 }));
     },
   });
-  const download = () => host.children[2].children[1];
+  // host children: [image frame, footer]; footer children: [meta, actions].
+  const download = () => host.children[1].children[1].children[1];
   try {
     mountReadOnly(file, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
     const first = host.children[0].children[0];
@@ -393,7 +392,8 @@ test('read-only image preview falls back to download on error and refreshes on n
     sockets[0].receive({ type: 'file_changed', version: 'v2' });
     await Bun.sleep(0);
     expect(requests).toBe(1);
-    const [frame, details, actions] = host.children;
+    const [frame, footer] = host.children;
+    const [details, actions] = footer.children;
     const image = frame.children[0];
     expect(image.src).toBe(rawUrl({ ...file, version: 'v2' }));
     image.onload!();
@@ -428,14 +428,15 @@ test('a failed metadata refresh keeps the preview and download, and retry recove
   });
   try {
     mountReadOnly(file, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
-    const [frame, , actions] = host.children;
+    const [frame, footer] = host.children;
+    const actions = footer.children[1];
     sockets[0].receive({ type: 'file_changed', version: 'v2' });
     await Bun.sleep(0);
     // The transient failure must not destroy the preview or the download fallback.
-    expect(host.children).toHaveLength(4);
+    expect(host.children).toHaveLength(3);
     expect(host.children[0]).toBe(frame);
     expect(actions.children[1].href).toBe(downloadUrl(file));
-    const notice = host.children[3];
+    const notice = host.children[2];
     expect(notice.children[0]).toContain(text.loadFailed);
     const retry = notice.children.at(-1) as FakeElement;
     expect(retry.textContent).toBe(text.retryRead);
@@ -443,14 +444,14 @@ test('a failed metadata refresh keeps the preview and download, and retry recove
     offline = false;
     retry.onclick!();
     await Bun.sleep(0);
-    expect(host.children).toHaveLength(3);
+    expect(host.children).toHaveLength(2);
     expect(host.children[0].children[0].src).toBe(rawUrl({ ...file, version: 'v2' }));
-    expect(host.children[1].textContent).toContain('256 B');
+    expect(host.children[1].children[0].textContent).toContain('256 B');
     // A failing refresh replaces the notice instead of stacking another.
     offline = true;
     sockets[0].receive({ type: 'file_changed', version: 'v3' });
     await Bun.sleep(0);
-    expect(host.children).toHaveLength(4);
+    expect(host.children).toHaveLength(3);
     // Deletion clears the preview and the notice together.
     sockets[0].receive({ type: 'file_changed', version: 'missing' });
     expect(host.children).toHaveLength(0);
