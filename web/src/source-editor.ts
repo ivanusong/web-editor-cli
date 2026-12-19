@@ -171,10 +171,40 @@ export async function documentWords(context: CompletionContext) {
   // completeAnyWord otherwise scans the whole file, including large dumps.
   const radius = 25_000;
   if (state.doc.length <= radius * 2) return completeAnyWord(context);
-  const start = Math.max(0, pos - radius);
-  const local = EditorState.create({ doc: state.doc.slice(start, pos + radius) });
+  let start = Math.max(0, pos - radius);
+  let end = Math.min(state.doc.length, pos + radius);
+  // Align cuts to code point boundaries so edge tokens stay well-formed.
+  if (start > 0 && /[\uDC00-\uDFFF]/.test(state.doc.sliceString(start, start + 1))) start--;
+  if (end < state.doc.length && /[\uD800-\uDBFF]/.test(state.doc.sliceString(end - 1, end))) end++;
+  const wordChars = state.languageDataAt<string>('wordChars', pos)[0] ?? '';
+  const local = EditorState.create({
+    doc: state.doc.slice(start, end),
+    extensions: EditorState.languageData.of(() => [{ wordChars }]),
+  });
   const result = await completeAnyWord(new CompletionContext(local, pos - start, explicit));
-  return result && { ...result, from: result.from + start };
+  if (!result) return null;
+  // The slice cuts mid-token at its edges; those fragments are not real words.
+  // Drop only tokens that straddle a cut, matched with the same word definition
+  // completeAnyWord uses (@codemirror/autocomplete wordRE). Bounded by the slice.
+  const escaped = wordChars.replace(/[\]\-\\]/g, '\\$&');
+  const source = `[\\p{Alphabetic}\\p{Number}_${escaped}]+`;
+  const text = state.doc.sliceString(start, end);
+  const cut = new Set<string>();
+  // Boundary probes take up to two code units so a word character outside the
+  // slice is recognized even when it is a surrogate pair.
+  if (start > 0 && new RegExp(`${source}$`, 'u').test(state.doc.sliceString(Math.max(0, start - 2), start))) {
+    const head = text.match(new RegExp(`^${source}`, 'u'));
+    if (head) cut.add(head[0]);
+  }
+  if (end < state.doc.length
+    && new RegExp(`^${source}`, 'u').test(state.doc.sliceString(end, Math.min(state.doc.length, end + 2)))) {
+    const tail = text.match(new RegExp(`${source}$`, 'u'));
+    if (tail) cut.add(tail[0]);
+  }
+  const options = cut.size
+    ? result.options.filter(option => !cut.has(option.label))
+    : result.options;
+  return { ...result, from: result.from + start, options };
 }
 
 const sourceEditorTheme = EditorView.theme({
