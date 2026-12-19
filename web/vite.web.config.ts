@@ -1,0 +1,31 @@
+import { defineConfig, mergeConfig } from 'vite';
+import { version } from './package.json';
+import embedded from './vite.config.ts';
+
+export default mergeConfig(embedded, defineConfig({
+  build: {
+    outDir: 'dist-web',
+    copyPublicDir: false,
+    rolldownOptions: {
+      input: 'src/editor-module.ts',
+      preserveEntrySignatures: 'strict',
+    },
+  },
+  plugins: [{
+    name: 'wedit-web-manifest',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const entry = Object.values(bundle).find(file => file.type === 'chunk' && file.isEntry);
+      if (entry?.type !== 'chunk' || !entry.exports.includes('startEditor')) {
+        this.error('Web entry must export startEditor');
+      }
+      const styles = Array.from(entry.viteMetadata?.importedCss ?? [], file => './' + file);
+      if (!styles.length) this.error('Missing editor styles');
+      this.emitFile({
+        type: 'asset',
+        fileName: 'manifest.json',
+        source: JSON.stringify({ version, protocol: 1, entry: './' + entry.fileName, styles }, null, 2),
+      });
+    },
+  }],
+}));

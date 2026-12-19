@@ -25,6 +25,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
+          bun run build:web
 
       - uses: dtolnay/rust-toolchain@stable
 

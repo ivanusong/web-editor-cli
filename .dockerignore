@@ -5,6 +5,7 @@ Dockerfile
 target
 web/node_modules
 web/dist
+web/dist-web
 relay-worker
 lua
 plugin

@@ -63,6 +63,20 @@ Web 站点只需托管静态资源，正常流程无需把文件上传给它。�
 - 完整版按 CLI 协议版本和能力启用功能。旧 CLI 缺少原始文件读取能力时，不提供依赖它的预览。
 - 入口可重新验证，带内容哈希的资源长期缓存。自部署站点需要支持跨域模块加载，HTTPS 分享页使用 HTTPS 资源。浏览器可能按站点分区缓存，不能保证跨不同 CLI 地址复用。
 
+## 构建前端
+
+在 `web/` 下执行，两个命令各自只清理自己的输出目录。
+
+```sh
+bun install --frozen-lockfile
+bun run build      # dist/，随 CLI 内嵌
+bun run build:web  # dist-web/，独立静态资源包
+```
+
+目前两版提供相同的编辑功能。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。CLI 加载远程包的功能尚未接入。
+
+清单的 `version` 取自 [web/package.json](../web/package.json)，`protocol` 为文件接口版本（当前为 1）。`entry` 和 `styles` 均相对于清单地址解析。入口是 ES 模块，加载样式后由启动页显式调用 `startEditor()`。
+
 ## 配置与降级
 
 拟在现有配置中增加一个字段，默认不请求远程前端。

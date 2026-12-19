@@ -1,6 +1,7 @@
 /target
 /web/node_modules
 /web/dist
+/web/dist-web
 .DS_Store
 *.log
 /build.sh
