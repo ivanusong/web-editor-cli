@@ -1,8 +1,8 @@
 # Web 前端分发与 Relay
 
-本文是架构提案。当前 CLI 已内嵌前端并支持 Relay，下面的远程前端配置和扩展预览能力尚未实现。
+当前 CLI 支持内置前端、自部署 Web 和 Relay。官方 Web 站点及扩展格式预览仍在规划中。
 
-用户始终用 `wedit <文件>` 打开文件。首次运行即使没有网络、浏览器缓存为空，也能用单个 CLI 编辑 Markdown 和 UTF-8 源码。需要更多格式时，可以选择官方或自部署的完整 Web 前端。
+用户始终用 `wedit <文件>` 打开文件。首次运行即使没有网络、浏览器缓存为空，也能用单个 CLI 编辑 Markdown 和 UTF-8 源码。需要独立更新前端时，可以选择自部署的 Web 资源包。
 
 ## 三个组件的部署边界
 
@@ -73,7 +73,7 @@ bun run build      # dist/，随 CLI 内嵌
 bun run build:web  # dist-web/，独立静态资源包
 ```
 
-目前两版提供相同的编辑功能。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。[远程加载器](../web/src/remote-loader.ts) 已实现，尚未接入 CLI，默认启动仍只使用内置资源。
+目前两版提供相同的编辑功能。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
 
 清单的 `version` 取自 [web/package.json](../web/package.json)，`protocol` 为文件接口版本（当前为 1）。`entry` 和 `styles` 均相对于清单地址解析。入口是 ES 模块，加载样式后由启动页显式调用 `startEditor()`。
 
@@ -81,13 +81,19 @@ bun run build:web  # dist-web/，独立静态资源包
 
 ## 配置与降级
 
-拟在现有配置中增加一个字段，默认不请求远程前端。
+默认使用内置前端。可在配置文件末尾指定可信的静态资源目录，或将 `source` 设为 `"embedded"` 恢复默认。
 
 ```toml
 [web]
-source = "embedded" # 也可填 "official" 或 "https://editor.example.com/"
+source = "https://editor.example.com/wedit/"
 ```
 
-拟用 `--offline` 临时强制内置前端，`--web <来源>` 临时切换来源。两者只控制前端加载，现有 `--share`、`--relay` 和 `[[relays]]` 继续控制分享。
+```sh
+wedit notes.md --web https://editor.example.com/wedit/
+wedit notes.md --offline
+wedit notes.md --share --web https://editor.example.com/wedit/
+```
 
-远程入口不可达、加载超时或协议不兼容时，在编辑开始前回退到内置版。自部署失败不自动请求官方站点。单个扩展模块加载失败时，在当前页面提示重试或下载原文件，保留未保存的编辑内容。
+`--web` 和 `--offline` 互斥，均优先于配置文件。前者指定 HTTP(S) 目录地址，不含凭据、查询串或片段，后者强制使用内置资源。两者只控制前端加载，现有 `--share`、`--relay` 和 `[[relays]]` 继续控制分享。
+
+远程入口不可达、加载超时或协议不兼容时，在编辑开始前回退到内置版。自部署失败不自动请求官方站点。启动后不会自动切换编辑器。

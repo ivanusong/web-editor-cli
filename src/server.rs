@@ -52,6 +52,7 @@ struct PostCursorRequest {
 
 #[derive(Clone)]
 pub struct AppState {
+    pub web_source: Option<String>,
     pub access_key: String,
     pub uploads: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     pub asset_key: String,
@@ -1256,6 +1257,16 @@ async fn serve_index(
     headers: HeaderMap,
 ) -> Response {
     record_document_navigation(&state, &method, &headers);
+    if let Some(source) = &state.web_source {
+        if let Some(page) = crate::assets::remote_page(source) {
+            return (
+                [(header::CACHE_CONTROL, "no-store")],
+                axum::response::Html(page),
+            )
+                .into_response();
+        }
+        warn!("missing remote startup page, using embedded editor");
+    }
     serve_embedded_or_404("index.html", &headers)
 }
 
@@ -1272,7 +1283,10 @@ async fn serve_static(
         trimmed
     };
     if target == "index.html" {
-        record_document_navigation(&state, &method, &headers);
+        return serve_index(State(state), method, headers).await;
+    }
+    if target == "remote.html" {
+        return StatusCode::NOT_FOUND.into_response();
     }
     serve_embedded_or_404(target, &headers)
 }
@@ -1319,6 +1333,7 @@ pub(crate) mod tests {
         let (events_tx, _) = broadcast::channel(16);
         let (shutdown_tx, _) = watch::channel(false);
         let state = AppState {
+            web_source: None,
             uploads: Default::default(),
             access_key: "test-key".into(),
             asset_key: "test-asset".to_string(),
@@ -2198,14 +2213,13 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(decoded, plain_body);
 
-        // Hashed asset under ./assets/ gets immutable long-term cache header
+        // The tiny entry script may be smaller uncompressed. Check a compressible asset.
         let html = String::from_utf8_lossy(&plain_body);
-        let rel_start = html
-            .find("./assets/")
-            .expect("index.html must reference ./assets/ for reverse-proxy subpath compatibility");
-        let rest = &html[rel_start + 1..];
-        let end = rest.find('"').expect("asset url closing quote");
-        let asset_url = &rest[..end];
+        let asset_url = html
+            .split('"')
+            .find(|url| url.starts_with("./assets/") && url.ends_with(".css"))
+            .expect("missing relative editor stylesheet")
+            .trim_start_matches('.');
         let asset_req = format!(
             "GET {asset_url} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Wedit-Key: test-key\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
         );

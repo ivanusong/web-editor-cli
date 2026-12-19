@@ -561,6 +561,7 @@ async fn main() {
         auto_exit_triggered: Arc::new(AtomicBool::new(false)),
         exit_reason: Arc::new(Mutex::new(None)),
         pending_nav_at: Arc::new(Mutex::new(None)),
+        web_source: cfg.web_source.clone(),
         auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
         // A relayed WS ping only measures the loopback hop.
@@ -908,6 +909,7 @@ mod tests {
 
     #[test]
     fn cli_parses_streamlined_flags() {
+        assert!(Cli::try_parse_from(["wedit", "--web", "https://cdn.example", "--offline"]).is_err());
         let cli = Cli::try_parse_from([
             "wedit",
             ".env",

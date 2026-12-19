@@ -7,6 +7,15 @@ use include_dir::{include_dir, Dir};
 
 static WEB_DIST: Dir<'_> = include_dir!("$OUT_DIR/web_dist_embedded");
 
+pub fn remote_page(source: &str) -> Option<String> {
+    let template = WEB_DIST.get_file("remote.html")?.contents_utf8()?;
+    let escaped = source
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;");
+    Some(template.replacen("__WEDIT_SOURCE__", &escaped, 1))
+}
+
 fn accepts_gzip(headers: &HeaderMap) -> bool {
     let Some(raw) = headers
         .get(header::ACCEPT_ENCODING)

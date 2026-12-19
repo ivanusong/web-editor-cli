@@ -126,12 +126,10 @@ async fn check_live_takeover(port: u16, local_html: Option<&str>) {
     // This tunnel never replies. Only the built-in relay can serve these assets directly.
     if let Some(html) = local_html {
         let asset = html
-            .split_once("./assets/")
-            .unwrap()
-            .1
             .split('"')
-            .next()
-            .unwrap();
+            .find(|url| url.starts_with("./assets/") && url.ends_with(".css"))
+            .expect("missing relative editor stylesheet")
+            .trim_start_matches("./assets/");
         let url = format!("/{id}/assets/{asset}?v=1");
         // The relay must reject an oversized body before serving even a known asset.
         let headers = [("content-length", "104857601")];
@@ -315,6 +313,7 @@ url = "http://{}"
         .current_dir(dir.path())
         .env("WEDIT_CONFIG", config)
         .args(["notes.md", "--share", "--json", "--no-open", "--port", "0"])
+        .args(["--web", "https://cdn.example.com/editor/"])
         .stdout(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
@@ -333,6 +332,22 @@ url = "http://{}"
         .unwrap()
         .starts_with(&format!("http://{addr}/")));
     assert!(start.elapsed() >= Duration::from_millis(300));
+    let url = ready["relay_url"]
+        .as_str()
+        .unwrap()
+        .split('#')
+        .next()
+        .unwrap();
+    let path = url.parse::<hyper::Uri>().unwrap();
+    let (status, headers, body) = http(addr.port(), "GET", path.path(), &[], vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["cache-control"], "no-store");
+    let page = std::str::from_utf8(&body).unwrap();
+    assert!(page.contains(r#"data-web-source="https://cdn.example.com/editor/""#));
+    assert!(page.contains("./assets/remote-"));
+    assert!(!page.contains("rel=\"stylesheet\""));
+    assert!(page.contains("fetch('api/file'"));
+    assert!(page.contains("new URL('ws', window.location.href)"));
     let mut request = String::new();
     timeout(limit, pending.read_to_string(&mut request))
         .await

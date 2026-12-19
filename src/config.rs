@@ -38,6 +38,10 @@ pub const CONFIG_TEMPLATE: &str = r#"# wedit configuration file
 # auto_save = "md"             # "off" | "md" (default, both views) | "all"
 # close_grace_ms = 500         # adaptive by default; uncomment for a fixed delay in ms
 
+# Remote web editor assets (default: embedded in this binary)
+# [web]
+#   source = "https://cdn.example.com/wedit-web/"  # http(s) directory URL
+
 # Trusted relays for --share, in priority order. Keep these tables last.
 # The next relay starts after 300 ms or on failure. First handshake wins.
 # [[relays]]
@@ -69,6 +73,7 @@ pub enum AutoSaveMode {
 #[derive(Debug, Default, Clone, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct FileConfig {
+    pub web: WebConfig,
     pub relays: Option<Vec<ShareConfig>>,
     pub tailscale: TailscaleMode,
     pub auto_save: AutoSaveMode,
@@ -85,6 +90,12 @@ pub struct FileConfig {
     pub text_align: Option<String>,
     pub custom_css: Option<String>,
     pub close_grace_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Clone, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct WebConfig {
+    pub source: String,
 }
 
 #[derive(clap::Args, Debug, Default)]
@@ -112,6 +123,14 @@ pub struct CliOverrides {
     /// Bearer token for the relay handshake
     #[arg(long)]
     pub relay_token: Option<String>,
+
+    /// Load web editor assets from this HTTP(S) directory URL
+    #[arg(long, value_name = "URL", conflicts_with = "offline")]
+    pub web: Option<String>,
+
+    /// Use the embedded editor even when a remote Web source is configured
+    #[arg(long)]
+    pub offline: bool,
 }
 
 /// Explicit outbound sharing target (only enabled by `--share` / `--relay`).
@@ -141,6 +160,8 @@ pub struct ResolvedConfig {
     /// `None` means use adaptive pagehide grace based on measured WebSocket RTT.
     pub close_grace_ms: Option<u64>,
     pub share: Option<Vec<ShareConfig>>,
+    /// `None` means serve the embedded assets (also when `--offline` is set).
+    pub web_source: Option<String>,
 }
 
 pub fn default_config_path() -> Option<PathBuf> {
@@ -296,6 +317,24 @@ fn expand_tilde(raw: &str) -> PathBuf {
     PathBuf::from(raw)
 }
 
+fn web_source(raw: &str) -> Result<String, String> {
+    let invalid = || {
+        "expected a Web directory URL (http or https, no credentials, query or fragment)"
+            .to_string()
+    };
+    let uri = raw.parse::<axum::http::Uri>().map_err(|_| invalid())?;
+    let authority = uri.authority().ok_or_else(invalid)?;
+    if !matches!(uri.scheme_str(), Some("http" | "https"))
+        || authority.host().is_empty()
+        || authority.as_str().contains('@')
+        || authority.as_str() != authority.host() && matches!(authority.port_u16(), None | Some(0))
+        || raw.contains(['?', '#', '\\'])
+    {
+        return Err(invalid());
+    }
+    Ok(raw.to_owned())
+}
+
 pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedConfig, String> {
     let sharing = cli.share || cli.relay.is_some();
     // Sharing never falls back to a LAN/Tailscale host from the config file.
@@ -391,6 +430,11 @@ pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedCon
         None
     };
 
+    let web_source = match (cli.offline, cli.web.as_deref(), file.web.source.trim()) {
+        (true, _, _) | (_, None, "" | "embedded") => None,
+        (_, Some(url), _) | (_, None, url) => Some(web_source(url)?),
+    };
+
     Ok(ResolvedConfig {
         host,
         auto_save: file.auto_save,
@@ -406,6 +450,7 @@ pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedCon
         custom_css,
         close_grace_ms,
         share,
+        web_source,
     })
 }
 
@@ -524,6 +569,7 @@ mod tests {
                 custom_css: None,
                 close_grace_ms: None,
                 share: None,
+                web_source: None,
             }
         );
 
@@ -562,6 +608,7 @@ mod tests {
                 custom_css: Some(PathBuf::from("custom.css")),
                 close_grace_ms: Some(0),
                 share: None,
+                web_source: None,
             }
         );
 
@@ -605,6 +652,7 @@ mod tests {
                 custom_css: Some(PathBuf::from("custom.css")),
                 close_grace_ms: Some(250),
                 share: None,
+                web_source: None,
             }
         );
     }
@@ -788,5 +836,37 @@ mod tests {
         std::fs::write(&cfg_path, "port = 4321\n").unwrap();
         assert!(!ensure_config_file(&cfg_path).unwrap());
         assert_eq!(std::fs::read_to_string(&cfg_path).unwrap(), "port = 4321\n");
+    }
+
+    #[test]
+    fn web_source_precedence_and_offline() {
+        let resolve = |source: &str, web: Option<&str>, offline| {
+            let file = toml::from_str(&format!("[web]\nsource = {source:?}")).unwrap();
+            let cli = CliOverrides {
+                web: web.map(String::from),
+                offline,
+                ..Default::default()
+            };
+            merge_config(&cli, &file).map(|cfg| cfg.web_source)
+        };
+        let cdn = "https://cdn.example.com/web/";
+        let local = "http://[::1]:8080/assets";
+        assert_eq!(resolve("embedded", None, false).unwrap(), None);
+        assert_eq!(resolve(cdn, None, false).unwrap().as_deref(), Some(cdn));
+        assert_eq!(
+            resolve(cdn, Some(local), false).unwrap().as_deref(),
+            Some(local)
+        );
+        assert_eq!(resolve("bad", None, true).unwrap(), None);
+        for invalid in [
+            "file:///tmp",
+            "https:///web",
+            "https://u:p@host",
+            "https://a:bad",
+            "https://a/?q",
+            "https://a/#x",
+        ] {
+            assert!(resolve(invalid, None, false).is_err(), "{invalid}");
+        }
     }
 }

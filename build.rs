@@ -25,7 +25,7 @@ fn main() {
 fn ensure_web_dist(dist_dir: &Path) {
     let index_html = dist_dir.join("index.html");
 
-    if index_html.exists() {
+    if index_html.exists() && dist_dir.join("remote.html").exists() {
         return;
     }
 
@@ -100,7 +100,8 @@ fn copy_and_compress_dir(src_root: &Path, current: &Path, dst_root: &Path) {
         }
 
         let raw = fs::read(&path).expect("failed to read web/dist asset");
-        if is_compressible(&path) {
+        // The remote startup page is a template rendered with the session’s Web source.
+        if rel != Path::new("remote.html") && is_compressible(&path) {
             let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
             encoder
                 .write_all(&raw)

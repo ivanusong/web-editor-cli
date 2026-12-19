@@ -150,6 +150,17 @@ scripts/deploy-relay.sh
 
 It deploys `relay-worker/` with Wrangler and creates a random `RELAY_TOKEN`, then prints a `[[relays]]` entry for `config.toml`; reruns keep the existing token. Use `--public` for an open instance without a token (each tunnel expires after 1 hour; `--ttl <seconds>` overrides), `--rotate` to replace the token, `--name <worker>` to choose the Worker name, or `--domain <host>` to bind a custom domain hosted in the same Cloudflare account. See [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) for the full guide.
 
+## Self-hosted Web editor
+
+The CLI uses its embedded editor by default. To host the frontend separately, run `bun run build:web` in `web/` and serve the contents of `dist-web/` with CORS enabled. Only use a trusted source. Its scripts can read the current file.
+
+```bash
+wedit notes.md --web https://editor.example.com/wedit/
+wedit notes.md --offline  # Ignore a configured Web source for this session
+```
+
+To persist the URL, set `source` under `[web]` in the config file. Both flags override this setting and are mutually exclusive. A failed or incompatible remote load falls back to the embedded editor. Sharing still uses the selected relay.
+
 ## Configuration
 
 `wedit` automatically loads `~/.config/wedit/config.toml` (or `$XDG_CONFIG_HOME/wedit/config.toml`, overridden by `WEDIT_CONFIG`) if present. Run `wedit --config` to open the config file in `wedit` directly (a commented starter template is created if it does not exist yet). CLI flags override the config file, which overrides the defaults.
