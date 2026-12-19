@@ -1,6 +1,6 @@
 import { defineConfig, mergeConfig } from 'vite';
 import { READ_ONLY_CAPABILITY, WEB_PROTOCOL } from './src/web-protocol.ts';
-import { version } from './package.json';
+import pkg from './package.json' with { type: 'json' };
 import embedded from './vite.config.ts';
 
 export default mergeConfig(embedded, defineConfig({
@@ -26,7 +26,7 @@ export default mergeConfig(embedded, defineConfig({
         type: 'asset',
         fileName: 'manifest.json',
         source: JSON.stringify({
-          version,
+          version: pkg.version,
           protocol: WEB_PROTOCOL,
           capabilities: [READ_ONLY_CAPABILITY],
           entry: './' + entry.fileName,
