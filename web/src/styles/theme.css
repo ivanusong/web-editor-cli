@@ -545,6 +545,11 @@ body {
   display: none;
 }
 
+/* Button-styled links (viewer download) must not inherit the browser underline. */
+a.wedit-btn {
+  text-decoration: none;
+}
+
 .wedit-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -1328,6 +1333,17 @@ body {
   padding-bottom: max(var(--space-4), env(safe-area-inset-bottom, 0px));
 }
 
+/* Pin the shell so full-height viewers (image/PDF) fit the viewport exactly,
+   mirroring the source-editor mode; otherwise flex-grow lets the preview overflow. */
+.wedit-shell:has(.wedit-image-frame, .wedit-pdf-frame) {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.wedit-main:has(.wedit-image-frame, .wedit-pdf-frame) {
+  min-height: 0;
+}
+
 .wedit-image-frame {
   display: flex;
   flex: 1;
@@ -1376,10 +1392,6 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.wedit-viewer-actions a {
-  text-decoration: none;
 }
 
 /* Page-level actions follow the dialog button spec, not the compact topbar one. */

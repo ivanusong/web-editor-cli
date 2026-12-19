@@ -316,6 +316,14 @@ async function bootstrap(): Promise<void> {
     renderTheme();
   });
 
+  const renderReadOnlyStatus = () => {
+    ui.status.hidden = false;
+    ui.status.dataset.state = 'read-only';
+    ui.status.innerHTML = `<span class="wedit-status-label">${text.readOnly}</span>`;
+    ui.status.title = text.readOnly;
+    ui.saveBtn.hidden = true;
+  };
+
   // Load initial file from backend
   let viewer;
   try {
@@ -337,6 +345,7 @@ async function bootstrap(): Promise<void> {
   document.title = `${viewer.file.filename} - wedit`;
 
   if (viewer.mode === 'read-only') {
+    renderReadOnlyStatus();
     mountReadOnly(viewer.file, ui.loadingEl, ui.exitBtn);
     return;
   }
@@ -465,14 +474,6 @@ async function bootstrap(): Promise<void> {
 
   const updateExitButton = () => {
     ui.exitBtn.disabled = stopped || exiting || saveStatus === 'saving';
-  };
-
-  const renderReadOnlyStatus = () => {
-    ui.status.hidden = false;
-    ui.status.dataset.state = 'read-only';
-    ui.status.innerHTML = `<span class="wedit-status-label">${text.readOnly}</span>`;
-    ui.status.title = text.readOnly;
-    ui.saveBtn.hidden = true;
   };
 
   const setSaveStatus = (next: SaveStatus) => {
