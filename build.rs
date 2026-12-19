@@ -25,9 +25,15 @@ fn main() {
 fn ensure_web_dist(dist_dir: &Path) {
     let index_html = dist_dir.join("index.html");
 
+    // The sentinel must cover every placeholder the startup page injects;
+    // reusing a stale dist otherwise degrades silently (read-only sessions
+    // fall back to the embedded page, a missing timeout becomes NaN).
     if index_html.exists()
-        && fs::read_to_string(dist_dir.join("remote.html"))
-            .is_ok_and(|page| page.contains("__WEDIT_SOURCES__"))
+        && fs::read_to_string(dist_dir.join("remote.html")).is_ok_and(|page| {
+            ["__WEDIT_SOURCES__", "__WEDIT_TIMEOUT__", "__WEDIT_READ_ONLY__"]
+                .iter()
+                .all(|marker| page.contains(marker))
+        })
     {
         return;
     }

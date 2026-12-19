@@ -19,8 +19,10 @@ pub fn remote_page(
         .get_file("remote.html")
         .and_then(|file| file.contents_utf8())
         .filter(|html| {
-            html.contains("__WEDIT_SOURCES__")
-                && (!read_only || html.contains("__WEDIT_READ_ONLY__"))
+            // Keep in sync with the dist sentinel in build.rs.
+            ["__WEDIT_SOURCES__", "__WEDIT_TIMEOUT__", "__WEDIT_READ_ONLY__"]
+                .iter()
+                .all(|marker| html.contains(marker))
         })
     else {
         tracing::warn!("missing or outdated remote startup page, using embedded editor");
