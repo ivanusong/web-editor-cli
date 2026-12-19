@@ -151,7 +151,10 @@ export async function saveFile(
   }
   // A binary replacement uses the same status as a bad key. Refresh the disk
   // state through the conflict path without disconnecting the draft.
-  if (res.status === 403 && (await res.json().catch(() => null))?.error === 'read-only file') return null;
+  if (res.status === 403) {
+    const body = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;
+    if (body?.code === 'read_only' || body?.error === 'read-only file') return null;
+  }
   checkAccessStatus(res);
   if (res.status === 409) return null;
   if (!res.ok) {

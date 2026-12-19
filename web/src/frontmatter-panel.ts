@@ -103,7 +103,6 @@ export class FrontmatterPanel {
     this.root.dataset.expanded = 'false';
     if (this.readOnly) {
       this.root.classList.add('is-readonly');
-      this.root.dataset.readonly = 'true';
     }
 
     this.headerEl = make('div', 'wedit-fm-header');

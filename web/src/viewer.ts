@@ -223,10 +223,6 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
   let release = renderFile(host, file);
   let failed: HTMLElement | undefined;
 
-  const clearFailed = () => {
-    failed?.remove();
-    failed = undefined;
-  };
   const showMessage = (message: string) => {
     release?.();
     release = undefined;
@@ -252,12 +248,11 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
         return;
       }
       version = updated.version;
-      clearFailed();
       release?.();
       release = renderFile(host, updated);
     } catch (err) {
       if (id !== revision) return;
-      clearFailed();
+      failed?.remove();
       failed = document.createElement('div');
       failed.className = 'wedit-viewer-error';
       const retry = document.createElement('button');

@@ -130,7 +130,6 @@ pub fn pick(dir: &Path) -> Result<Option<PathBuf>, String> {
 }
 
 #[cfg(test)]
-
 mod tests {
     use super::*;
 

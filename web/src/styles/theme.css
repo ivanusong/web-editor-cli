@@ -1487,20 +1487,13 @@ a.wedit-btn {
   }
 
 
-  .wedit-status:not([data-state='error']) .wedit-status-label,
+  .wedit-status:not([data-state='error']):not([data-state='read-only']) .wedit-status-label,
   .wedit-btn .wedit-status-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
-  }
-
-  .wedit-status[data-state='read-only'] .wedit-status-label {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
   }
 
   .wedit-topbar-right {

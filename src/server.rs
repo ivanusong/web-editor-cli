@@ -168,6 +168,8 @@ struct PutFileResponse {
 #[derive(Serialize)]
 struct ErrorResponse {
     error: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'static str>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -207,7 +209,29 @@ pub fn system_time_to_ms(t: SystemTime) -> u64 {
 }
 
 fn json_error(status: StatusCode, msg: impl Into<String>) -> Response {
-    (status, Json(ErrorResponse { error: msg.into() })).into_response()
+    (
+        status,
+        Json(ErrorResponse {
+            error: msg.into(),
+            code: None,
+        }),
+    )
+        .into_response()
+}
+
+fn json_error_with_code(
+    status: StatusCode,
+    msg: impl Into<String>,
+    code: &'static str,
+) -> Response {
+    (
+        status,
+        Json(ErrorResponse {
+            error: msg.into(),
+            code: Some(code),
+        }),
+    )
+        .into_response()
 }
 
 async fn get_file(State(state): State<AppState>) -> Response {
@@ -396,21 +420,31 @@ fn replace_file(path: &Path, base_version: &str, content: &str) -> std::io::Resu
         return match tmp.persist_noclobber(&target) {
             Ok(_) => Ok(ReplaceResult::Written),
             Err(err) if err.error.kind() == ErrorKind::AlreadyExists => {
-                match document::text_for_save(&target) {
-                    Ok((current, _)) if current == content => Ok(ReplaceResult::Unchanged),
-                    Ok(_) => Ok(ReplaceResult::Conflict),
-                    Err(err) if err.kind() == ErrorKind::NotFound => Ok(ReplaceResult::Conflict),
-                    Err(err) => Err(err),
-                }
+                // The create race lost: never persist here, only accept identical content.
+                classify_replacement(&target, "missing", content)
             }
             Err(err) => Err(err.error),
         };
     }
-    match document::text_for_save(&target) {
-        Ok((_, current_version)) if current_version == base_version => {
+    match classify_replacement(&target, base_version, content)? {
+        ReplaceResult::Written => {
             tmp.persist(&target)?;
             Ok(ReplaceResult::Written)
         }
+        result => Ok(result),
+    }
+}
+
+// Judge against the current on-disk text without persisting; `base_version == "missing"`
+// never matches a real version so only the content comparison can accept the write.
+fn classify_replacement(
+    target: &Path,
+    base_version: &str,
+    content: &str,
+) -> std::io::Result<ReplaceResult> {
+    use std::io::ErrorKind;
+    match document::text_for_save(target) {
+        Ok((_, current_version)) if current_version == base_version => Ok(ReplaceResult::Written),
         Ok((current, _)) if current == content => Ok(ReplaceResult::Unchanged),
         Ok(_) => Ok(ReplaceResult::Conflict),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(ReplaceResult::Conflict),
@@ -426,7 +460,7 @@ async fn put_file(State(state): State<AppState>, Json(req): Json<PutFileRequest>
         );
     }
     if state.read_only {
-        return json_error(StatusCode::FORBIDDEN, "read-only file");
+        return json_error_with_code(StatusCode::FORBIDDEN, "read-only file", "read_only");
     }
     let mut guard = state.last_version.clone().write_owned().await;
     let writer = state.clone();
@@ -459,7 +493,7 @@ async fn put_file(State(state): State<AppState>, Json(req): Json<PutFileRequest>
             return json_error(StatusCode::CONFLICT, "file changed or deleted");
         }
         Err(PutFailure::Io(err)) if err.kind() == std::io::ErrorKind::InvalidData => {
-            return json_error(StatusCode::FORBIDDEN, "read-only file");
+            return json_error_with_code(StatusCode::FORBIDDEN, "read-only file", "read_only");
         }
         Err(PutFailure::Io(err)) => {
             state.saved_changes.store(false, Ordering::Relaxed);
@@ -1415,8 +1449,11 @@ pub(crate) mod tests {
             "base_version": version("original"), "content": "edited"
         })
         .to_string();
-        let (status, _, _) = http_request(addr, "PUT", "/api/file", Some(&payload)).await;
+        let (status, _, body) = http_request(addr, "PUT", "/api/file", Some(&payload)).await;
         assert_eq!(status, 403);
+        let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(err["error"], "read-only file");
+        assert_eq!(err["code"], "read_only");
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 

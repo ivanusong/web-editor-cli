@@ -645,6 +645,11 @@ test('read-only PUT refreshes the disk state instead of invalidating the key', a
   expect(await saveFile('draft', 'old')).toBeNull();
 });
 
+test('read-only PUT recognizes the stable code even when the message wording changes', async () => {
+  Object.assign(globalThis, { fetch: async () => Response.json({ error: 'future wording', code: 'read_only' }, { status: 403 }) });
+  expect(await saveFile('draft', 'old')).toBeNull();
+});
+
 test('a temporary preview reloads when the server restores editable text', async () => {
   const originalDocument = globalThis.document;
   const file = {

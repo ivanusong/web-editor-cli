@@ -498,34 +498,6 @@ pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedCon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::SystemTime;
-
-    struct TempDir {
-        path: PathBuf,
-    }
-
-    impl TempDir {
-        fn new(name: &str) -> Self {
-            let unique = format!(
-                "wedit-cfg-test-{}-{}-{}",
-                name,
-                std::process::id(),
-                SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos()
-            );
-            let path = std::env::temp_dir().join(unique);
-            std::fs::create_dir_all(&path).unwrap();
-            Self { path }
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.path);
-        }
-    }
 
     #[test]
     fn resolves_default_config_path_with_xdg_priority() {
@@ -546,8 +518,8 @@ mod tests {
 
     #[test]
     fn missing_default_config_is_silent_but_missing_explicit_errors() {
-        let tmp = TempDir::new("missing");
-        let missing = tmp.path.join("nope.toml");
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("nope.toml");
 
         let default_ok = load_config_with_default(None, Some(&missing)).unwrap();
         assert_eq!(default_ok, FileConfig::default());
@@ -558,8 +530,8 @@ mod tests {
 
     #[test]
     fn loads_valid_toml_and_rejects_invalid_toml() {
-        let tmp = TempDir::new("parse");
-        let cfg_path = tmp.path.join("config.toml");
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg_path = tmp.path().join("config.toml");
         std::fs::write(
             &cfg_path,
             r#"
@@ -581,7 +553,7 @@ mod tests {
         assert_eq!(loaded.assets_dir.as_deref(), Some("assets"));
         assert_eq!(loaded.font_family.as_deref(), Some("Inter, sans-serif"));
 
-        let bad_path = tmp.path.join("bad.toml");
+        let bad_path = tmp.path().join("bad.toml");
         std::fs::write(&bad_path, "port = [unclosed").unwrap();
         assert!(load_config_with_default(None, Some(&bad_path)).is_err());
     }
@@ -806,14 +778,14 @@ mod tests {
 
     #[test]
     fn auto_save_accepts_valid_values_and_rejects_invalid() {
-        let tmp = TempDir::new("auto-save");
+        let tmp = tempfile::tempdir().unwrap();
         for (raw, expected) in [
             ("off", AutoSaveMode::Off),
             ("md", AutoSaveMode::Markdown),
             ("markdown", AutoSaveMode::Markdown),
             ("all", AutoSaveMode::All),
         ] {
-            let cfg_path = tmp.path.join(format!("{raw}.toml"));
+            let cfg_path = tmp.path().join(format!("{raw}.toml"));
             std::fs::write(&cfg_path, format!("auto_save = \"{raw}\"\n")).unwrap();
             let loaded = load_config_with_default(Some(&cfg_path), None).unwrap();
             assert_eq!(loaded.auto_save, expected);
@@ -821,7 +793,7 @@ mod tests {
             assert_eq!(resolved.auto_save, expected);
         }
 
-        let bad_path = tmp.path.join("bad.toml");
+        let bad_path = tmp.path().join("bad.toml");
         std::fs::write(&bad_path, "auto_save = \"sometimes\"\n").unwrap();
         let err = load_config_with_default(Some(&bad_path), None).unwrap_err();
         assert!(err.contains("failed to parse config file"));
@@ -871,8 +843,8 @@ mod tests {
 
     #[test]
     fn ensure_config_file_creates_template_once_and_never_overwrites() {
-        let tmp = TempDir::new("ensure");
-        let cfg_path = tmp.path.join("nested").join("config.toml");
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg_path = tmp.path().join("nested").join("config.toml");
 
         assert!(ensure_config_file(&cfg_path).unwrap());
         assert_eq!(std::fs::read_to_string(&cfg_path).unwrap(), CONFIG_TEMPLATE);

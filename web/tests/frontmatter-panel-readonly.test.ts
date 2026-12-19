@@ -125,7 +125,6 @@ test('read-only frontmatter keeps collapsible values and removes editing control
     });
     const root = host.children[0]!;
     expect(root.classList.contains('wedit-fm')).toBe(true);
-    expect(root.dataset.readonly).toBe('true');
     expect(root.classList.contains('is-readonly')).toBe(true);
 
     const all = walk(root);

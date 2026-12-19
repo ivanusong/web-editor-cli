@@ -18,20 +18,9 @@ pub enum FileKind {
 #[derive(Debug, PartialEq, Eq)]
 pub struct FileInfo {
     pub kind: FileKind,
-    /// If true, validate the remaining bytes before treating the whole file as text.
-    pub prefix_only: bool,
     pub mime: &'static str,
     pub size: u64,
     pub mtime_ms: u64,
-}
-
-/// Missing files return None so the caller can keep the existing new-text-file workflow.
-pub async fn probe_file(path: &Path) -> io::Result<Option<FileInfo>> {
-    let path = path.to_owned();
-    tokio::task::spawn_blocking(move || {
-        open_probed(&path).map(|result| result.map(|(_, info)| info))
-    })
-    .await?
 }
 
 /// Keep the same open file for subsequent reads, even across an atomic rename.
@@ -64,7 +53,6 @@ pub fn open_probed(path: &Path) -> io::Result<Option<(File, FileInfo)>> {
         file,
         FileInfo {
             kind,
-            prefix_only,
             mime,
             size: meta.len(),
             mtime_ms,
@@ -120,6 +108,10 @@ mod tests {
     use super::*;
     use std::fs;
 
+    fn probe(path: &Path) -> io::Result<Option<FileInfo>> {
+        open_probed(path).map(|opened| opened.map(|(_file, info)| info))
+    }
+
     #[test]
     fn valid_text_wins_over_misleading_names_and_short_signatures() {
         for (name, content, mime) in [
@@ -163,21 +155,20 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn missing_empty_and_non_regular_files_are_distinct() {
+    #[test]
+    fn missing_empty_and_non_regular_files_are_distinct() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("new.md");
-        assert!(probe_file(&path).await.unwrap().is_none());
+        assert!(probe(&path).unwrap().is_none());
         assert!(!path.exists());
         assert_eq!(
-            probe_file(dir.path()).await.unwrap_err().kind(),
+            probe(dir.path()).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
         fs::write(&path, []).unwrap();
-        let info = probe_file(&path).await.unwrap().unwrap();
+        let info = probe(&path).unwrap().unwrap();
         assert_eq!(info.kind, FileKind::Text);
         assert_eq!(info.size, 0);
-        assert!(!info.prefix_only);
         assert_eq!(
             info.mtime_ms,
             fs::metadata(path)
@@ -190,34 +181,27 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn utf8_split_at_sample_boundary_but_not_at_eof() {
+    #[test]
+    fn utf8_split_at_sample_boundary_but_not_at_eof() {
         let file = tempfile::NamedTempFile::new().unwrap();
         let mut bytes = vec![b'a'; SAMPLE_BYTES - 1];
         bytes.extend_from_slice("中".as_bytes());
         fs::write(file.path(), &bytes).unwrap();
-        assert_eq!(
-            probe_file(file.path()).await.unwrap().unwrap().kind,
-            FileKind::Text
-        );
+        assert_eq!(probe(file.path()).unwrap().unwrap().kind, FileKind::Text);
         file.as_file().set_len(SAMPLE_BYTES as u64).unwrap();
-        assert_eq!(
-            probe_file(file.path()).await.unwrap().unwrap().kind,
-            FileKind::Binary
-        );
+        assert_eq!(probe(file.path()).unwrap().unwrap().kind, FileKind::Binary);
         assert_eq!(classify(file.path(), b"bad\xff", true).0, FileKind::Binary);
     }
 
     #[cfg(unix)]
-    #[tokio::test]
-    async fn large_sparse_file_reads_only_the_prefix() {
+    #[test]
+    fn large_sparse_file_reads_only_the_prefix() {
         let file = tempfile::NamedTempFile::new().unwrap();
         let size = 10_u64 << 30;
         fs::write(file.path(), vec![b'x'; SAMPLE_BYTES]).unwrap();
         file.as_file().set_len(size).unwrap();
-        let info = probe_file(file.path()).await.unwrap().unwrap();
+        let info = probe(file.path()).unwrap().unwrap();
         assert_eq!(info.size, size);
-        assert!(info.prefix_only);
         // The zero-filled hole immediately following the sample must not be read.
         assert_eq!(info.kind, FileKind::Text);
     }

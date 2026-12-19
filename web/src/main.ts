@@ -751,11 +751,6 @@ async function bootstrap(): Promise<void> {
       editor.redo();
       renderHistoryButtons(editor.getHistoryState());
     });
-  } else {
-    ui.saveBtn.hidden = true;
-    ui.autoSaveBtn.hidden = true;
-    ui.undoBtn.hidden = true;
-    ui.redoBtn.hidden = true;
   }
 
   const renderWrapButton = (enabled: boolean) => {
