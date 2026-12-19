@@ -1,3 +1,4 @@
+import { autocompletion, completeAnyWord, CompletionContext } from '@codemirror/autocomplete';
 import type { ThemeMode } from './theme.ts';
 import { isChinese, text } from './i18n.ts';
 import {
@@ -162,6 +163,20 @@ const chinesePhrases: Record<string, string> = {
   to: '至',
 };
 
+export async function documentWords(context: CompletionContext) {
+  const { state, pos, explicit } = context;
+  // This fallback is itself a source. Leave language-specific completions alone.
+  if (state.languageDataAt('autocomplete', pos).length > 1) return null;
+
+  // completeAnyWord otherwise scans the whole file, including large dumps.
+  const radius = 25_000;
+  if (state.doc.length <= radius * 2) return completeAnyWord(context);
+  const start = Math.max(0, pos - radius);
+  const local = EditorState.create({ doc: state.doc.slice(start, pos + radius) });
+  const result = await completeAnyWord(new CompletionContext(local, pos - start, explicit));
+  return result && { ...result, from: result.from + start };
+}
+
 const sourceEditorTheme = EditorView.theme({
   '&': {
     height: '100%',
@@ -263,6 +278,10 @@ export class SourceEditorController {
         EditorState.phrases.of(isChinese ? chinesePhrases : {}),
         EditorState.allowMultipleSelections.of(true),
         drawSelection(),
+        useMarkdown ? [] : [
+          autocompletion(),
+          EditorState.languageData.of(() => [{ autocomplete: documentWords }]),
+        ],
         lineNumbers(),
         foldGutter(),
         highlightActiveLine(),
