@@ -26,6 +26,8 @@
     "@milkdown/crepe": "^7.25.0",
     "@milkdown/plugin-upload": "^7.25.0",
     "@noble/hashes": "^2.5.1",
+    "@panzoom/panzoom": "4.6.2",
+    "@tldraw/tlschema": "5.7.0",
     "docx-preview": "^0.4.1",
     "yaml": "^2.9.1"
   },
