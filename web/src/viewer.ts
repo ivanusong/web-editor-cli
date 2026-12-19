@@ -1,7 +1,9 @@
 import {
-  connectFileSocket, downloadUrl, exitSession, fetchFile, rawUrl,
+  connectFileSocket, downloadUrl, exitSession, fetchFile,
   type FilePayload, type ReadOnlyFile,
 } from './api.ts';
+import { nativePreviews } from './viewers/native.ts';
+import { matchPreview, mountPreview } from './viewers/registry.ts';
 import { text } from './i18n.ts';
 import { isMarkdown } from './languages.ts';
 
@@ -22,57 +24,8 @@ export function formatSize(bytes: number): string {
   return `${bytes.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${units[index]}`;
 }
 
-const imageTypes = new Set([
-  'image/png', 'image/apng', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
-  'image/bmp', 'image/x-icon', 'image/vnd.microsoft.icon',
-]);
-
-export function isPreviewImage(file: ReadOnlyFile): boolean {
-  return file.kind === 'binary' && imageTypes.has(file.mime);
-}
-
-export function mediaKind(file: ReadOnlyFile) {
-  if (file.kind !== 'binary') return;
-  if (file.mime.startsWith('audio/')) return 'audio';
-  if (file.mime.startsWith('video/')) return 'video';
-}
-
-const fontTypes = new Set([
-  'font/ttf', 'font/otf', 'font/woff', 'font/woff2',
-  'application/font-sfnt', 'application/font-woff',
-]);
-
-export function documentKind(file: ReadOnlyFile) {
-  if (file.kind !== 'binary') return;
-  if (file.mime === 'application/pdf') return 'pdf';
-  if (fontTypes.has(file.mime)) return 'font';
-}
-
-function previewFont(host: HTMLElement, file: ReadOnlyFile) {
-  let active = true;
-  let face: FontFace | undefined;
-  host.textContent = text.loading;
-  async function load() {
-    // Resolve against the session page even when this module comes from a CDN.
-    const url = new URL(rawUrl(file), window.location.href);
-    const loaded = await new FontFace('WeditPreview', `url("${url.href}")`).load();
-    if (!active) return;
-    document.fonts.add(loaded);
-    face = loaded;
-    const sample = document.createElement('textarea');
-    sample.className = 'wedit-font-sample';
-    sample.spellcheck = false;
-    sample.rows = 5;
-    sample.value = '天地玄黄，宇宙洪荒。\nThe quick brown fox jumps over the lazy dog.\n0123456789 !? @#%&';
-    host.replaceChildren(text.fontSample, sample);
-  }
-  void load().catch(() => {
-    if (active) host.textContent = text.fontFailed;
-  });
-  return () => {
-    active = false;
-    if (face) document.fonts.delete(face);
-  };
+export function resolvePreview(file: ReadOnlyFile) {
+  return matchPreview(file, nativePreviews);
 }
 
 // Static glyphs only (no user input), so innerHTML is safe here.
@@ -135,86 +88,19 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
     host.textContent = text.fileMissing;
     return;
   }
-  const doc = documentKind(file);
-  if (doc === 'pdf' && file.can_embed) {
-    if (navigator.pdfViewerEnabled === false) {
-      host.replaceChildren(fileCard(file, text.pdfUnavailable));
-      return;
-    }
-    const frame = document.createElement('iframe');
-    frame.className = 'wedit-pdf-frame';
-    frame.title = file.filename;
-    frame.src = rawUrl(file);
-    host.replaceChildren(frame, viewerFooter(viewerMeta(file), downloadButton(file)));
+  const entry = resolvePreview(file);
+  const fallback = (note?: string) => host.replaceChildren(fileCard(file, note));
+  if (!entry) {
+    fallback();
     return;
   }
-  if (doc === 'font') {
-    const label = document.createElement('label');
-    label.className = 'wedit-font-preview';
-    host.replaceChildren(label, viewerFooter(viewerMeta(file), downloadButton(file)));
-    return previewFont(label, file);
-  }
-
-  const kind = mediaKind(file);
-  if (kind) {
-    const player = document.createElement(kind);
-    player.controls = true;
-    player.preload = 'metadata';
-    if (kind === 'video') (player as HTMLVideoElement).playsInline = true;
-    const frame = document.createElement('div');
-    frame.className = 'wedit-media-frame';
-    frame.append(player);
-    host.replaceChildren(frame, viewerFooter(viewerMeta(file), downloadButton(file)));
-
-    // Detaching the element alone can leave playback and range requests running.
-    const release = () => {
-      if (!player.onerror) return;
-      player.onerror = null;
-      player.pause();
-      player.removeAttribute('src');
-      player.load();
-    };
-    player.onerror = () => {
-      release();
-      frame.replaceChildren(text.mediaFailed);
-    };
-    player.src = rawUrl(file);
-    return release;
-  }
-
-  if (!isPreviewImage(file)) {
-    host.replaceChildren(fileCard(file));
-    return;
-  }
-
-  const frame = document.createElement('div');
-  frame.className = 'wedit-image-frame';
-  const image = document.createElement('img');
-  image.alt = file.filename;
-  image.decoding = 'async';
-  frame.append(image);
   const meta = viewerMeta(file);
-  const zoom = document.createElement('button');
-  zoom.type = 'button';
-  zoom.className = 'wedit-btn';
-  zoom.textContent = text.actualSize;
-  zoom.hidden = true;
-  zoom.onclick = () => {
-    const actual = frame.classList.toggle('is-actual');
-    zoom.textContent = actual ? text.fitImage : text.actualSize;
-  };
-  host.replaceChildren(frame, viewerFooter(meta, zoom, downloadButton(file)));
-
-  // Each refresh owns its nodes. A late decode cannot replace a newer preview.
-  image.onload = () => {
-    meta.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${meta.textContent}`;
-    zoom.hidden = false;
-  };
-  image.onerror = () => {
-    frame.className = '';
-    frame.replaceChildren(text.imageFailed);
-  };
-  image.src = rawUrl(file);
+  return mountPreview(entry, {
+    file, meta, fallback,
+    show(frame, ...actions) {
+      host.replaceChildren(frame, viewerFooter(meta, ...actions, downloadButton(file)));
+    },
+  });
 }
 
 export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLButtonElement) {
