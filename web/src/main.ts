@@ -16,6 +16,7 @@ import {
 import { captureChanges } from './dirty-baseline.ts';
 import { copyText } from './clipboard.ts';
 import { isTouchDevice, shouldAutoSave } from './editor-preferences.ts';
+import type { Preview } from './viewers/registry.ts';
 import { selectViewer, mountReadOnly } from './viewer.ts';
 import type { MarkdownEditorController, EditorMode } from './editor.ts';
 import type { HistoryState } from './source-editor.ts';
@@ -204,7 +205,7 @@ function buildShell(root: HTMLElement) {
   };
 }
 
-async function bootstrap(): Promise<void> {
+async function bootstrap(extensions: readonly Preview[]): Promise<void> {
   document.documentElement.lang = isChinese ? 'zh-CN' : 'en';
   const appRoot = document.getElementById('app');
   if (!appRoot) {
@@ -346,7 +347,7 @@ async function bootstrap(): Promise<void> {
 
   if (viewer.mode === 'read-only') {
     renderReadOnlyStatus();
-    mountReadOnly(viewer.file, ui.loadingEl, ui.exitBtn);
+    mountReadOnly(viewer.file, ui.loadingEl, ui.exitBtn, extensions);
     return;
   }
 
@@ -1033,7 +1034,7 @@ async function bootstrap(): Promise<void> {
 
 let startup: Promise<void> | undefined;
 
-export function startEditor(): Promise<void> {
+export function startEditor(extensions: readonly Preview[] = []): Promise<void> {
   // A partial startup may already have installed page-wide listeners.
-  return startup ??= bootstrap();
+  return startup ??= bootstrap(extensions);
 }

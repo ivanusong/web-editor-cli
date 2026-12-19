@@ -8,7 +8,7 @@ export default mergeConfig(embedded, defineConfig({
     outDir: 'dist-web',
     copyPublicDir: false,
     rolldownOptions: {
-      input: 'src/editor-module.ts',
+      input: 'src/extensions/entry.ts',
       preserveEntrySignatures: 'strict',
     },
   },

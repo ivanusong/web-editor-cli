@@ -117,3 +117,12 @@ test('import or mount failures fall back to download', async () => {
     warn.mockRestore();
   }
 });
+
+test('only the full catalog adds matches, without shadowing native previews', () => {
+  const extension = { id: 'extra', matches: () => true, load: mock() };
+  expect(resolvePreview(binary)).toBeUndefined();
+  expect(resolvePreview(binary, [extension])).toBe(extension);
+  expect(resolvePreview({ ...binary, mime: 'image/png' }, [extension])?.id).toBe('image');
+  expect(resolvePreview({ ...binary, kind: 'text' }, [extension])).toBeUndefined();
+  expect(extension.load).not.toHaveBeenCalled();
+});

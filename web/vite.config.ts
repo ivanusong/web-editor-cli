@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const index = resolve(root, 'index.html');
+const remote = resolve(root, 'remote.html');
 
 function pruneLegacyKatexFonts(): Plugin {
   return {
@@ -28,17 +33,16 @@ function pruneLegacyKatexFonts(): Plugin {
 
 // Both startup pages share the prefetch, socket and theme initialization.
 function remotePage(): Plugin {
-  const page = resolve('remote.html');
   return {
     name: 'wedit-remote-page',
     apply: 'build',
     enforce: 'pre',
     resolveId(id) {
-      if (id === page) return page;
+      if (id === remote) return remote;
     },
     load(id) {
-      if (id === page) {
-        return readFileSync('index.html', 'utf8')
+      if (id === remote) {
+        return readFileSync(index, 'utf8')
           .replace(
             '<html ',
             '<html data-web-sources="__WEDIT_SOURCES__" data-web-timeout="__WEDIT_TIMEOUT__" data-read-only="__WEDIT_READ_ONLY__" ',
@@ -50,6 +54,7 @@ function remotePage(): Plugin {
 }
 
 export default defineConfig({
+  root,
   base: './',
   plugins: [pruneLegacyKatexFonts(), remotePage()],
   build: {
@@ -58,7 +63,7 @@ export default defineConfig({
     sourcemap: false,
     // Keep embedded chunk paths and repeated import URLs compact.
     rolldownOptions: {
-      input: { index: resolve('index.html'), remote: resolve('remote.html') },
+      input: { index, remote },
       output: { chunkFileNames: 'assets/[hash].js' },
     },
   },

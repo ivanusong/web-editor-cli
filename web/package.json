@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc -p tsconfig.embedded.json && vite build",
     "build:web": "tsc --noEmit && vite build --config vite.web.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

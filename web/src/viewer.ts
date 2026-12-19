@@ -3,7 +3,7 @@ import {
   type FilePayload, type ReadOnlyFile,
 } from './api.ts';
 import { nativePreviews } from './viewers/native.ts';
-import { matchPreview, mountPreview } from './viewers/registry.ts';
+import { matchPreview, mountPreview, type Preview } from './viewers/registry.ts';
 import { text } from './i18n.ts';
 import { isMarkdown } from './languages.ts';
 
@@ -24,8 +24,8 @@ export function formatSize(bytes: number): string {
   return `${bytes.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${units[index]}`;
 }
 
-export function resolvePreview(file: ReadOnlyFile) {
-  return matchPreview(file, nativePreviews);
+export function resolvePreview(file: ReadOnlyFile, extensions: readonly Preview[] = []) {
+  return matchPreview(file, nativePreviews) ?? matchPreview(file, extensions);
 }
 
 // Static glyphs only (no user input), so innerHTML is safe here.
@@ -83,12 +83,12 @@ function fileCard(file: ReadOnlyFile, note?: string): HTMLElement {
   return card;
 }
 
-function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undefined {
+function renderFile(host: HTMLElement, file: ReadOnlyFile, extensions: readonly Preview[]) {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
     return;
   }
-  const entry = resolvePreview(file);
+  const entry = resolvePreview(file, extensions);
   const fallback = (note?: string) => host.replaceChildren(fileCard(file, note));
   if (!entry) {
     fallback();
@@ -103,10 +103,12 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile): (() => void) | undef
   });
 }
 
-export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLButtonElement) {
+export function mountReadOnly(
+  file: ReadOnlyFile, host: HTMLElement, exit: HTMLButtonElement, extensions: readonly Preview[] = [],
+) {
   let version = file.version;
   let revision = 0;
-  let release = renderFile(host, file);
+  let release = renderFile(host, file, extensions);
   let failed: HTMLElement | undefined;
 
   const showMessage = (message: string) => {
@@ -135,7 +137,7 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
       }
       version = updated.version;
       release?.();
-      release = renderFile(host, updated);
+      release = renderFile(host, updated, extensions);
     } catch (err) {
       if (id !== revision) return;
       failed?.remove();

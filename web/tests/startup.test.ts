@@ -12,6 +12,8 @@ test('only the entry starts the editor and a failed startup is not repeated', as
     window: { weditInitialSocket: { detach, socket: { close } } },
   });
   try {
+    await import('../src/extensions/entry.ts');
+    expect(mount).not.toHaveBeenCalled();
     const { loadEditor } = await import('../src/editor-loader.ts');
     const editor = await loadEditor();
     expect(await loadEditor()).toBe(editor);
