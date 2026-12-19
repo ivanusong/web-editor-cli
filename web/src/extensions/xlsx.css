@@ -1,0 +1,68 @@
+.wedit-workbook {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.wedit-sheet-scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.wedit-sheet-scroll > div {
+  position: relative;
+  min-width: 100%;
+}
+
+.wedit-sheet-scroll :is(span, strong) {
+  position: absolute;
+  height: var(--row-height);
+  line-height: var(--row-height);
+  padding: 0 8px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wedit-sheet-scroll strong {
+  z-index: 1;
+  font-size: var(--ui-12);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  text-align: center;
+  background: var(--bg-surface);
+}
+
+.wedit-sheet-scroll span:hover {
+  background: var(--bg-hover);
+}
+
+.wedit-sheet-tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  flex: none;
+  padding: var(--space-2);
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.wedit-sheet-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.wedit-sheet-tabs button[aria-pressed='true'] {
+  background: var(--bg-page);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  font-weight: 600;
+}

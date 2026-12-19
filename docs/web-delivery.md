@@ -119,6 +119,14 @@ CLI 启动、文件接口、WebSocket 和文件监听共用[文件快照](../src
 - DOCX 需要整包读取，原文件超过 100 MiB 时仅下载。该限制不约束解压后大小，复杂文档仍可能占用较多内存。切换文件会取消请求并忽略过期解析结果。损坏、加密或无法解析时保留下载入口。旧版 `.doc` 不在本次支持范围。
 - 已用 LibreOffice 生成的两页样本在 DOM 环境验证独立构建产物，核对文字、表格、内嵌图片及分页。现有 CLI 返回 `application/zip`，直连和本机 Relay 的原文件与下载响应均与样本一致。未做浏览器视觉验收。
 
+## XLSX 只读预览（5.4）
+
+完整版按 XLSX MIME 匹配，也兼容 CLI 仅识别出 ZIP 或通用二进制的 `.xlsx` 文件。浏览器通过直连或 Relay 读取原件，按需加载 [XLSX 预览模块](../web/src/extensions/xlsx.ts)。模块内联打包 Worker，静态资源部署到其他域名时也无需单独跨域加载 Worker 脚本。
+
+- [Worker](../web/src/extensions/xlsx.worker.ts) 使用 SheetJS（`@e965/xlsx`）解析整份工作簿。页面可切换可见工作表，按滚动位置请求并渲染附近的行和列。切换文件会取消读取并终止 Worker。
+- 展示单元格文本和基础数字、日期格式。公式只显示文件中缓存的结果，缺失时留空。不会重算公式或运行宏，也不还原图表、合并布局等 Excel 排版。
+- 内置版、原文件超过 100 MiB 或解析失败时保留下载。大小限制针对原文件，解压和解析仍可能占用较多内存。暂不支持 `.xls`、`.xlsm` 和 `.ods` 预览。
+
 ## 构建前端
 
 在 `web/` 下执行，两个命令各自只清理自己的输出目录。
@@ -129,7 +137,7 @@ bun run build      # dist/，随 CLI 内嵌
 bun run build:web  # dist-web/，独立静态资源包
 ```
 
-两版共用基础编辑能力，完整版额外提供 DOCX 预览。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
+两版共用基础编辑能力，完整版额外提供 DOCX 和 XLSX 预览。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
 
 清单的 `version` 取自 [web/package.json](../web/package.json)，`protocol` 为文件接口版本（当前为 1）。`entry` 和 `styles` 均相对于清单地址解析。入口是 ES 模块，加载样式后由启动页显式调用 `startEditor()`。
 
