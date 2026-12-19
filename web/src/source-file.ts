@@ -86,6 +86,7 @@ export function mountSourceFile(
   };
 
   return {
+    setCodeTheme: source.setCodeTheme.bind(source),
     getContent: () => source.getValue(),
     isUnchanged: (savedContent: string) => source.getValue() === savedContent,
     captureSaveBaseline: () => ({ content: source.getValue(), doc: null, fmState: null }),

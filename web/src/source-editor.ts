@@ -1,3 +1,4 @@
+import type { ThemeMode } from './theme.ts';
 import { isChinese, text } from './i18n.ts';
 import {
   defaultKeymap,
@@ -203,7 +204,7 @@ const sourceEditorTheme = EditorView.theme({
   '.cm-cursor, .cm-dropCursor': {
     borderLeftColor: 'var(--text-primary)',
   },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
     {
       backgroundColor: 'var(--source-selection-bg)',
     },
@@ -235,6 +236,7 @@ export interface SourceEditorOptions {
 
 export class SourceEditorController {
   private readonly view: EditorView;
+  private readonly themeCompartment = new Compartment();
   private readonly wrapCompartment = new Compartment();
   private readonly languageCompartment = new Compartment();
   private readonly historyCompartment = new Compartment();
@@ -273,6 +275,7 @@ export class SourceEditorController {
         syntaxHighlighting(sourceHighlightStyle),
         useMarkdown ? placeholder(text.sourcePlaceholder) : [],
         this.wrapCompartment.of(options.lineWrapping ? EditorView.lineWrapping : []),
+        this.themeCompartment.of(EditorView.darkTheme.of(document.documentElement.dataset.theme === 'dark')),
         sourceEditorTheme,
         EditorView.updateListener.of((update) => {
           this.notifyHistoryChange();
@@ -356,6 +359,12 @@ export class SourceEditorController {
     }
     this.lastHistoryState = next;
     this.onHistoryChange?.(next);
+  }
+
+  setCodeTheme(theme: ThemeMode): void {
+    const dark = theme === 'dark';
+    if (this.view.state.facet(EditorView.darkTheme) === dark) return;
+    this.view.dispatch({ effects: this.themeCompartment.reconfigure(EditorView.darkTheme.of(dark)) });
   }
 
   setLineWrapping(enabled: boolean): void {

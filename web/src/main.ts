@@ -283,11 +283,14 @@ async function bootstrap(): Promise<void> {
   themeOptions.innerHTML = Object.entries(themes).map(([opt, { icon, label }]) =>
     `<button type="button" data-theme-option="${opt}">${icon}${label}</button>`,
   ).join('');
-  let markdownEditor: MarkdownEditorController | undefined;
+  let editor: Pick<MarkdownEditorController,
+    'getContent' | 'isUnchanged' | 'captureSaveBaseline' | 'commitSaveBaseline' | 'markSaved' |
+    'applyExternalContent' | 'scrollToCursor' | 'prepareForPrint' | 'setCodeTheme' |
+    'isSourceLineWrapping' | 'setSourceLineWrapping' | 'getHistoryState' | 'undo' | 'redo'> | null = null;
   const renderTheme = () => {
     const theme = resolveTheme(themePreference);
     applyTheme(theme);
-    markdownEditor?.setCodeTheme(theme);
+    editor?.setCodeTheme(theme);
     const current = themes[themePreference];
     ui.themeBtn.innerHTML = current.icon + `<span class="wedit-menu-label">${text.theme}</span>${chevronsIcon('wedit-menu-caret')}`;
     ui.themeBtn.title = `${text.theme} (${current.label})`;
@@ -361,10 +364,6 @@ async function bootstrap(): Promise<void> {
   let saveStatus: SaveStatus = 'saved';
   let saveTimer: number | null = null;
   let pendingExternal: FilePayload | null = null;
-  let editor: Pick<MarkdownEditorController,
-    'getContent' | 'isUnchanged' | 'captureSaveBaseline' | 'commitSaveBaseline' | 'markSaved' |
-    'applyExternalContent' | 'scrollToCursor' | 'prepareForPrint' |
-    'isSourceLineWrapping' | 'setSourceLineWrapping' | 'getHistoryState' | 'undo' | 'redo'> | null = null;
   let disconnectSocket: ((reason?: string) => void) | null = null;
   let copyFeedbackTimer: number | null = null;
   let exiting = false;
@@ -662,7 +661,6 @@ async function bootstrap(): Promise<void> {
     });
 
     await markdown.mount();
-    markdownEditor = markdown;
     markdown.setCodeTheme(resolveTheme(themePreference));
     editor = markdown;
     ui.wysiwygHost.hidden = false;

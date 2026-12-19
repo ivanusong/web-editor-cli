@@ -288,6 +288,7 @@ export class MarkdownEditorController {
   }
 
   setCodeTheme(theme: ThemeMode) {
+    this.sourceEditor?.setCodeTheme(theme);
     // Crepe defaults to One Dark. An empty extension restores CodeMirror's light highlighting.
     this.crepe.editor.action(setCodeMirrorTheme(theme === 'dark' ? oneDark : []));
   }
