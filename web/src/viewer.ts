@@ -203,7 +203,13 @@ export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLB
       }
       try {
         const updated = await fetchFile();
-        if (id !== revision || !updated.read_only) return;
+        if (id !== revision) return;
+        // A text session can temporarily open in preview mode after an external
+        // replacement. Only the server can lift the session's read-only flag.
+        if (!updated.read_only) {
+          window.location.reload();
+          return;
+        }
         version = updated.version;
         release?.();
         release = renderFile(host, updated);

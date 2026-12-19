@@ -366,13 +366,13 @@ async function bootstrap(): Promise<void> {
   let stopped = false;
   let saveStatus: SaveStatus = 'saved';
   let saveTimer: number | null = null;
-  let pendingExternal: FilePayload | null = null;
+  let pendingExternal: FilePayload | 'read-only' | null = null;
   let disconnectSocket: ((reason?: string) => void) | null = null;
   let copyFeedbackTimer: number | null = null;
   let exiting = false;
 
   const hasUnsavedChanges = () =>
-    !!pendingExternal || isDirty || savingContent !== null || saveStatus === 'error';
+    (!!pendingExternal && pendingExternal !== 'read-only') || isDirty || savingContent !== null || saveStatus === 'error';
 
   const resetCopyButton = () => {
     if (copyFeedbackTimer !== null) {
@@ -500,6 +500,7 @@ async function bootstrap(): Promise<void> {
   // Auto-save handles dirty reconciliation via saveNow(); when off, debounce a lightweight equality check.
   const scheduleAfterEdit = () => {
     clearSaveTimer();
+    if (pendingExternal === 'read-only') return;
     saveTimer = window.setTimeout(
       () => {
         saveTimer = null;
@@ -868,7 +869,7 @@ async function bootstrap(): Promise<void> {
   });
 
   ui.reloadBtn.addEventListener('click', () => {
-    if (!editor || !pendingExternal || savingContent !== null) return;
+    if (!editor || !pendingExternal || pendingExternal === 'read-only' || savingContent !== null) return;
     clearSaveTimer();
     const { content, version } = pendingExternal;
     pendingExternal = null;
@@ -882,7 +883,7 @@ async function bootstrap(): Promise<void> {
   });
 
   ui.keepBtn.addEventListener('click', () => {
-    if (!pendingExternal) return;
+    if (!pendingExternal || pendingExternal === 'read-only') return;
     // Recreate a deleted, untouched file byte-for-byte without editor serialization.
     const snapshot = isDirty ? undefined : lastSavedContent;
     lastSavedContent = pendingExternal.content;
@@ -907,6 +908,8 @@ async function bootstrap(): Promise<void> {
       if (updated.read_only) {
         if (id === refreshId && !stopped) {
           clearSaveTimer();
+          pendingExternal = 'read-only';
+          setSaveStatus(isDirty ? 'dirty' : 'saved');
           showFileWarning(text.readOnly, true);
         }
         return;

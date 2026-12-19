@@ -577,3 +577,29 @@ test('font preview keeps the download when face loading fails', async () => {
     Object.assign(globalThis, { document: originalDocument, FontFace: originalFontFace });
   }
 });
+
+test('read-only PUT refreshes the disk state instead of invalidating the key', async () => {
+  Object.assign(globalThis, { fetch: async () => Response.json({ error: 'read-only file' }, { status: 403 }) });
+  expect(await saveFile('draft', 'old')).toBeNull();
+});
+
+test('a temporary preview reloads when the server restores editable text', async () => {
+  const originalDocument = globalThis.document;
+  const file = {
+    filename: 'note.md', path: '/note.md', asset_key: 'key', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'application/octet-stream', size: 5,
+  } as const;
+  Object.assign(window.location, { reload: () => actions.push('reload') });
+  Object.assign(globalThis, {
+    document: { createElement: () => new FakeElement() },
+    fetch: async () => Response.json({ ...file, version: 'v2', read_only: false, content: 'restored' }),
+  });
+  try {
+    mountReadOnly(file, new FakeElement() as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    sockets[0].receive({ type: 'file_changed', version: 'v2' });
+    await Bun.sleep(0);
+    expect(actions).toContain('reload');
+  } finally {
+    Object.assign(globalThis, { document: originalDocument });
+  }
+});

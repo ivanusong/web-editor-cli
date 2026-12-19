@@ -144,12 +144,14 @@ export async function saveFile(
 ): Promise<SaveResult | null> {
   const prepared = await prepareSaveBody(content, baseContent, baseVersion, manual);
   let res = await putSave(prepared);
-  checkAccessStatus(res);
   // Only a rejected delta falls back once to a full save on the same baseline.
   if ('patch' in prepared && res.status === 422) {
     res = await putSave({ content, base_version: baseVersion, manual });
-    checkAccessStatus(res);
   }
+  // A binary replacement uses the same status as a bad key. Refresh the disk
+  // state through the conflict path without disconnecting the draft.
+  if (res.status === 403 && (await res.json().catch(() => null))?.error === 'read-only file') return null;
+  checkAccessStatus(res);
   if (res.status === 409) return null;
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
