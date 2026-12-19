@@ -11,17 +11,32 @@ export interface FileConfig {
   has_custom_css?: boolean;
 }
 
-export interface FilePayload {
+interface FileMetadata {
   asset_key: string;
   version: string;
   path: string;
   filename: string;
-  content: string;
   mtime_ms: number;
   config?: FileConfig;
 }
 
+export interface FilePayload extends FileMetadata {
+  read_only?: false;
+  content: string;
+}
+
+interface ReadOnlyFile extends FileMetadata {
+  read_only: true;
+  kind: 'text' | 'binary';
+  mime: string;
+  size: number;
+}
+
 let assetKey = '';
+
+export function downloadUrl(): string {
+  return `api/raw?s=${encodeURIComponent(assetKey)}&download=1`;
+}
 
 export class AccessKeyError extends Error {
   constructor(kind: 'missing' | 'invalid') {
@@ -87,7 +102,7 @@ export function abortFileSocket(): void {
   takePrefetchedSocket()?.socket.close(1000, 'init-failed');
 }
 
-export async function fetchFile(): Promise<FilePayload> {
+export async function fetchFile(): Promise<FilePayload | ReadOnlyFile> {
   const initial = window.weditInitialFile;
   delete window.weditInitialFile;
   const res = (await initial) ?? await fetch('api/file', {
@@ -99,7 +114,7 @@ export async function fetchFile(): Promise<FilePayload> {
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
-  const file = (await res.json()) as FilePayload;
+  const file = (await res.json()) as FilePayload | ReadOnlyFile;
   assetKey = file.asset_key;
   return file;
 }

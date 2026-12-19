@@ -40,6 +40,8 @@ fuzzy-matcher = "0.3"
 unicode-width = "0.2"
 unicode-segmentation = "1"
 infer = { version = "0.22.0", default-features = false }
+tokio-util = { version = "0.7", features = ["io"] }
+percent-encoding = "2"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }

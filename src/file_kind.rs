@@ -1,10 +1,15 @@
 //! Bounded file probe. A text sample does not guarantee the rest of the file is UTF-8.
-use std::{io, path::Path, time::UNIX_EPOCH};
-use tokio::io::AsyncReadExt;
+use std::{
+    fs::{self, File},
+    io::{self, Read, Seek},
+    path::Path,
+    time::UNIX_EPOCH,
+};
 
 const SAMPLE_BYTES: usize = 8192;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum FileKind {
     Text,
     Binary,
@@ -22,8 +27,17 @@ pub struct FileInfo {
 
 /// Missing files return None so the caller can keep the existing new-text-file workflow.
 pub async fn probe_file(path: &Path) -> io::Result<Option<FileInfo>> {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        open_probed(&path).map(|result| result.map(|(_, info)| info))
+    })
+    .await?
+}
+
+/// Keep the same open file for subsequent reads, even across an atomic rename.
+pub fn open_probed(path: &Path) -> io::Result<Option<(File, FileInfo)>> {
     // Opening a FIFO for reading can block until a writer connects.
-    match tokio::fs::metadata(path).await {
+    match fs::metadata(path) {
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
         Ok(meta) if !meta.is_file() => {
             return Err(io::Error::new(
@@ -34,12 +48,11 @@ pub async fn probe_file(path: &Path) -> io::Result<Option<FileInfo>> {
         Err(err) => return Err(err),
         _ => {}
     }
-    let file = tokio::fs::File::open(path).await?;
-    let meta = file.metadata().await?;
+    let mut file = File::open(path)?;
+    let meta = file.metadata()?;
     let mut sample = Vec::with_capacity(SAMPLE_BYTES);
-    file.take(SAMPLE_BYTES as u64)
-        .read_to_end(&mut sample)
-        .await?;
+    (&file).take(SAMPLE_BYTES as u64).read_to_end(&mut sample)?;
+    file.rewind()?;
     let prefix_only = meta.len() > sample.len() as u64;
     let (kind, mime) = classify(path, &sample, prefix_only);
     let mtime_ms = meta
@@ -47,13 +60,16 @@ pub async fn probe_file(path: &Path) -> io::Result<Option<FileInfo>> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
-    Ok(Some(FileInfo {
-        kind,
-        prefix_only,
-        mime,
-        size: meta.len(),
-        mtime_ms,
-    }))
+    Ok(Some((
+        file,
+        FileInfo {
+            kind,
+            prefix_only,
+            mime,
+            size: meta.len(),
+            mtime_ms,
+        },
+    )))
 }
 
 fn classify(path: &Path, sample: &[u8], has_more: bool) -> (FileKind, &'static str) {

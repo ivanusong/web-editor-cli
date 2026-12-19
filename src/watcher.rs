@@ -7,7 +7,7 @@ use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watche
 use tokio::sync::{broadcast, mpsc, RwLock};
 use tracing::{info, warn};
 
-use crate::server::{read_file_with_mtime, WsEvent};
+use crate::server::WsEvent;
 
 pub fn spawn_watcher(
     file_path: PathBuf,
@@ -65,12 +65,9 @@ pub fn spawn_watcher(
                 }
             }
             let mut last_saved = last_version.write().await;
-            match read_file_with_mtime(&file_path).await {
+            match crate::document::snapshot(&file_path).await {
                 Ok(snapshot) => {
-                    let version = snapshot.as_ref().map_or_else(
-                        || "missing".to_owned(),
-                        |(content, _)| crate::server::version(content),
-                    );
+                    let version = snapshot.version;
                     if *last_saved != version {
                         *last_saved = version;
                         let receivers = events_tx
@@ -78,7 +75,7 @@ pub fn spawn_watcher(
                                 version: last_saved.clone(),
                             })
                             .unwrap_or(0);
-                        info!(path = %file_path.display(), receivers, deleted = snapshot.is_none(), "external file change");
+                        info!(path = %file_path.display(), receivers, deleted = *last_saved == "missing", "external file change");
                     }
                 }
                 Err(err) => {

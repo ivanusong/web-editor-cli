@@ -19,7 +19,7 @@ Run the same command locally or in a remote [Rex](https://www.superlogical.com/r
 
 The editor ships as one static binary on Linux (about **4 MiB** on x86_64). Set `WEDIT_INSTALL_DIR` or `WEDIT_VERSION` to customize the install script, or download archives directly from [Releases](https://github.com/ivanusong/web-editor-cli/releases) and put `wedit` on your `PATH`.
 
-Open a UTF-8 text file such as `wedit compose.yaml` or `wedit index.js` to edit source directly. Click the language name to search all bundled CodeMirror languages or choose plain text. Unknown files open as plain text. JSONC uses JSON highlighting and Fish uses Shell highlighting.
+Open a UTF-8 text file such as `wedit compose.yaml` or `wedit index.js` to edit source directly. Click the language name to search all bundled CodeMirror languages or choose plain text. Unknown UTF-8 text formats open as plain text. Binary files and files over 100 MiB open in read-only mode with a download link. JSONC uses JSON highlighting and Fish uses Shell highlighting.
 
 ## Reopening on a slow connection
 

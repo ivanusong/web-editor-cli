@@ -13,11 +13,11 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use notify::RecommendedWatcher;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::{broadcast, watch, Notify, RwLock};
 use tracing::{debug, error, info, warn};
 
-const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
+use crate::document::{self, version, MAX_TEXT_BYTES as MAX_BODY_BYTES};
 const UNEXPECTED_DISCONNECT_GRACE_MS: u64 = 15_000;
 const RELOAD_GRACE_MS: u64 = 3_000;
 const PENDING_NAV_TTL: Duration = Duration::from_secs(5);
@@ -52,6 +52,7 @@ struct PostCursorRequest {
 
 #[derive(Clone)]
 pub struct AppState {
+    pub read_only: bool,
     pub remote_page: Option<Bytes>,
     pub access_key: String,
     pub uploads: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
@@ -100,11 +101,11 @@ pub struct FileConfigResponse {
 #[derive(Serialize)]
 struct GetFileResponse {
     asset_key: String,
-    version: String,
+    #[serde(flatten)]
+    snapshot: document::Snapshot,
+    read_only: bool,
     path: String,
     filename: String,
-    content: String,
-    mtime_ms: u64,
     config: FileConfigResponse,
 }
 
@@ -184,6 +185,7 @@ pub fn router(state: AppState) -> Router {
             state.access_key.clone(),
             crate::access::authorize,
         ))
+        .route("/api/raw", get(get_raw))
         .route("/api/assets/{*path}", get(get_asset))
         .route("/api/custom.css", get(get_custom_css))
         .route("/", get(serve_index))
@@ -198,52 +200,28 @@ pub fn system_time_to_ms(t: SystemTime) -> u64 {
         .unwrap_or(0)
 }
 
-pub async fn read_file_with_mtime(path: &Path) -> std::io::Result<Option<(String, u64)>> {
-    match tokio::fs::read_to_string(path).await {
-        Ok(content) => {
-            let mtime_ms = tokio::fs::metadata(path)
-                .await
-                .and_then(|m| m.modified())
-                .map(system_time_to_ms)
-                .unwrap_or(0);
-            Ok(Some((content, mtime_ms)))
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
 fn json_error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(ErrorResponse { error: msg.into() })).into_response()
 }
 
 async fn get_file(State(state): State<AppState>) -> Response {
-    let (content, mtime_ms, version) = match read_file_with_mtime(&state.file_path).await {
-        Ok(Some((content, mtime))) => {
-            let version = version(&content);
-            (content, mtime, version)
-        }
-        Ok(None) => (String::new(), 0, "missing".to_owned()),
+    let mut snapshot = match document::snapshot(&state.file_path).await {
+        Ok(file) => file,
         Err(err) => {
             error!(path = %state.file_path.display(), error = %err, "failed to read file");
             return json_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
         }
     };
-
-    info!(
-        path = %state.file_path.display(),
-        bytes = content.len(),
-        mtime_ms,
-        "read file"
-    );
-
+    if state.read_only {
+        snapshot.content = None;
+    }
+    info!(path = %state.file_path.display(), bytes = snapshot.size, kind = ?snapshot.kind, "read file");
     Json(GetFileResponse {
         asset_key: state.asset_key,
-        version,
+        read_only: snapshot.content.is_none(),
+        snapshot,
         path: state.file_path.display().to_string(),
         filename: state.filename,
-        content,
-        mtime_ms,
         config: FileConfigResponse {
             auto_save: state.auto_save,
             font_family: state.font_family,
@@ -308,13 +286,6 @@ async fn get_custom_css(
     }
 }
 
-pub fn version(content: &str) -> String {
-    use std::hash::{DefaultHasher, Hasher};
-    let mut hash = DefaultHasher::new();
-    hash.write(content.as_bytes());
-    format!("{:016x}", hash.finish())
-}
-
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(bytes))
@@ -338,12 +309,11 @@ fn save_content(path: &Path, req: PutFileRequest) -> Result<(String, usize, bool
     let content = match (req.content, req.patch, req.target_hash) {
         (Some(content), None, None) => content,
         (None, Some(patch), Some(hash)) => {
-            let mut current = match std::fs::read_to_string(path) {
+            let (mut current, current_version) = match document::text_for_save(path) {
                 Ok(text) => text,
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Err(Conflict),
                 Err(err) => return Err(err.into()),
             };
-            let current_version = version(&current);
             if current_version != *base {
                 // The previous response may have been lost after the rename.
                 if sha256_hex(current.as_bytes()) == hash {
@@ -366,6 +336,9 @@ fn save_content(path: &Path, req: PutFileRequest) -> Result<(String, usize, bool
         }
         _ => return Err(Invalid("expected content or patch with target_hash")),
     };
+    if content.len() > MAX_BODY_BYTES || content.contains('\0') {
+        return Err(Invalid("expected text within the editor size limit"));
+    }
     let next = version(&content);
     match replace_file(path, base, &content)? {
         ReplaceResult::Written => Ok((next, content.len(), true)),
@@ -411,8 +384,8 @@ fn replace_file(path: &Path, base_version: &str, content: &str) -> std::io::Resu
         return match tmp.persist_noclobber(&target) {
             Ok(_) => Ok(ReplaceResult::Written),
             Err(err) if err.error.kind() == ErrorKind::AlreadyExists => {
-                match std::fs::read_to_string(&target) {
-                    Ok(current) if current == content => Ok(ReplaceResult::Unchanged),
+                match document::text_for_save(&target) {
+                    Ok((current, _)) if current == content => Ok(ReplaceResult::Unchanged),
                     Ok(_) => Ok(ReplaceResult::Conflict),
                     Err(err) if err.kind() == ErrorKind::NotFound => Ok(ReplaceResult::Conflict),
                     Err(err) => Err(err),
@@ -421,12 +394,12 @@ fn replace_file(path: &Path, base_version: &str, content: &str) -> std::io::Resu
             Err(err) => Err(err.error),
         };
     }
-    match std::fs::read_to_string(&target) {
-        Ok(current) if version(&current) == base_version => {
+    match document::text_for_save(&target) {
+        Ok((_, current_version)) if current_version == base_version => {
             tmp.persist(&target)?;
             Ok(ReplaceResult::Written)
         }
-        Ok(current) if current == content => Ok(ReplaceResult::Unchanged),
+        Ok((current, _)) if current == content => Ok(ReplaceResult::Unchanged),
         Ok(_) => Ok(ReplaceResult::Conflict),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(ReplaceResult::Conflict),
         Err(err) => Err(err),
@@ -434,6 +407,9 @@ fn replace_file(path: &Path, base_version: &str, content: &str) -> std::io::Resu
 }
 
 async fn put_file(State(state): State<AppState>, Json(req): Json<PutFileRequest>) -> Response {
+    if state.read_only {
+        return json_error(StatusCode::FORBIDDEN, "read-only file");
+    }
     let mut guard = state.last_version.clone().write_owned().await;
     let writer = state.clone();
     let manual = req.manual.unwrap_or(true);
@@ -463,6 +439,9 @@ async fn put_file(State(state): State<AppState>, Json(req): Json<PutFileRequest>
         Err(PutFailure::Conflict) => {
             warn!(path = %state.file_path.display(), "save conflict");
             return json_error(StatusCode::CONFLICT, "file changed or deleted");
+        }
+        Err(PutFailure::Io(err)) if err.kind() == std::io::ErrorKind::InvalidData => {
+            return json_error(StatusCode::FORBIDDEN, "read-only file");
         }
         Err(PutFailure::Io(err)) => {
             state.saved_changes.store(false, Ordering::Relaxed);
@@ -598,7 +577,7 @@ async fn upload_asset(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if !is_markdown(&state.file_path) {
+    if state.read_only || !is_markdown(&state.file_path) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let rel_dir = match crate::config::normalize_assets_dir(&state.assets_dir) {
@@ -721,36 +700,40 @@ fn is_rel_path_within_base(rel: &Path) -> bool {
     depth > 0
 }
 
-fn parse_byte_range(header_val: &str, file_len: u64) -> Option<(u64, u64)> {
-    if file_len == 0 {
-        return None;
-    }
-    let spec = header_val.trim().strip_prefix("bytes=")?;
-    let first = spec.split(',').next()?.trim();
-    let (start_str, end_str) = first.split_once('-')?;
+#[derive(Deserialize)]
+struct RawQuery {
+    s: Option<String>,
+    download: Option<u8>,
+}
 
-    if start_str.is_empty() {
-        let suffix_len: u64 = end_str.parse().ok()?;
-        if suffix_len == 0 {
-            return None;
-        }
-        let start = file_len.saturating_sub(suffix_len);
-        Some((start, file_len - 1))
-    } else {
-        let start: u64 = start_str.parse().ok()?;
-        if start >= file_len {
-            return None;
-        }
-        let end = if end_str.is_empty() {
-            file_len - 1
-        } else {
-            end_str.parse::<u64>().ok()?.min(file_len - 1)
-        };
-        if end < start {
-            return None;
-        }
-        Some((start, end))
+async fn get_raw(
+    State(state): State<AppState>,
+    Query(query): Query<RawQuery>,
+    headers: HeaderMap,
+) -> Response {
+    if query.s.as_deref() != Some(&state.asset_key) {
+        return StatusCode::FORBIDDEN.into_response();
     }
+    let mut out = HeaderMap::new();
+    out.insert(
+        header::CONTENT_SECURITY_POLICY,
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+            .parse()
+            .unwrap(),
+    );
+    if query.download == Some(1) {
+        use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+        const ENCODE: &percent_encoding::AsciiSet =
+            &NON_ALPHANUMERIC.remove(b'.').remove(b'-').remove(b'_');
+        let name = utf8_percent_encode(&state.filename, ENCODE);
+        out.insert(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename*=UTF-8''{name}")
+                .parse()
+                .unwrap(),
+        );
+    }
+    crate::stream::serve_file(&state.file_path, &headers, out).await
 }
 
 async fn get_asset(
@@ -759,7 +742,10 @@ async fn get_asset(
     headers: HeaderMap,
     AxumPath(rel_path): AxumPath<String>,
 ) -> Response {
-    if query.s.as_deref() != Some(&state.asset_key) || !is_markdown(&state.file_path) {
+    if query.s.as_deref() != Some(&state.asset_key)
+        || state.read_only
+        || !is_markdown(&state.file_path)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
 
@@ -815,12 +801,6 @@ async fn get_asset(
     if !media && !state.uploads.lock().unwrap().contains(&canonical) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let file_len = match tokio::fs::metadata(&canonical).await {
-        Ok(meta) if meta.is_file() => meta.len(),
-        Ok(_) => return (StatusCode::NOT_FOUND, "asset not found").into_response(),
-        Err(_) => return (StatusCode::NOT_FOUND, "asset not found").into_response(),
-    };
-
     let mut asset_headers = HeaderMap::new();
     asset_headers.insert(
         header::CONTENT_SECURITY_POLICY,
@@ -837,67 +817,7 @@ async fn get_asset(
         );
         asset_headers.insert(header::CONTENT_DISPOSITION, "attachment".parse().unwrap());
     }
-    if let Some(range_val) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
-        let Some((start, end)) = parse_byte_range(range_val, file_len) else {
-            return (
-                StatusCode::RANGE_NOT_SATISFIABLE,
-                [
-                    (header::CONTENT_RANGE, format!("bytes */{file_len}")),
-                    (header::ACCEPT_RANGES, "bytes".to_string()),
-                ],
-            )
-                .into_response();
-        };
-
-        let chunk_len = (end - start + 1) as usize;
-        let mut file = match tokio::fs::File::open(&canonical).await {
-            Ok(f) => f,
-            Err(err) => {
-                warn!(path = %canonical.display(), error = %err, "failed to open asset");
-                return (StatusCode::INTERNAL_SERVER_ERROR, "failed to read asset").into_response();
-            }
-        };
-        if let Err(err) = file.seek(std::io::SeekFrom::Start(start)).await {
-            warn!(path = %canonical.display(), error = %err, "failed to seek asset");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "failed to read asset").into_response();
-        }
-        let mut buf = Vec::with_capacity(chunk_len);
-        if let Err(err) = file.take(chunk_len as u64).read_to_end(&mut buf).await {
-            warn!(path = %canonical.display(), error = %err, "failed to read asset range");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "failed to read asset").into_response();
-        }
-
-        return (
-            StatusCode::PARTIAL_CONTENT,
-            asset_headers,
-            [
-                (header::ACCEPT_RANGES, "bytes".to_string()),
-                (
-                    header::CONTENT_RANGE,
-                    format!("bytes {start}-{end}/{file_len}"),
-                ),
-                (header::CONTENT_LENGTH, buf.len().to_string()),
-            ],
-            buf,
-        )
-            .into_response();
-    }
-
-    let bytes = match tokio::fs::read(&canonical).await {
-        Ok(b) => b,
-        Err(err) => {
-            warn!(path = %canonical.display(), error = %err, "failed to read asset");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "failed to read asset").into_response();
-        }
-    };
-
-    (
-        StatusCode::OK,
-        asset_headers,
-        [(header::ACCEPT_RANGES, "bytes")],
-        bytes,
-    )
-        .into_response()
+    crate::stream::serve_file(&canonical, &headers, asset_headers).await
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
@@ -1120,14 +1040,11 @@ async fn handle_ws(mut socket: WebSocket, state: AppState) {
         // Subscribe first so changes during the client's initial refresh are queued.
         // Send the live disk version so fresh loads skip a redundant GET /api/file
         // while reconnects after external edits or deletion still refresh.
-        let initial_msg = match read_file_with_mtime(&state.file_path).await {
-            Ok(snapshot) => {
-                let ver = snapshot
-                    .as_ref()
-                    .map_or_else(|| "missing".to_owned(), |(content, _)| version(content));
-                serde_json::to_string(&WsEvent::FileChanged { version: ver })
-                    .unwrap_or_else(|_| r#"{"type":"file_changed"}"#.to_owned())
-            }
+        let initial_msg = match document::snapshot(&state.file_path).await {
+            Ok(file) => serde_json::to_string(&WsEvent::FileChanged {
+                version: file.version,
+            })
+            .unwrap_or_else(|_| r#"{"type":"file_changed"}"#.to_owned()),
             Err(_) => r#"{"type":"file_changed"}"#.to_owned(),
         };
         let _ = socket.send(Message::Text(initial_msg.into())).await;
@@ -1330,6 +1247,7 @@ pub(crate) mod tests {
         let (events_tx, _) = broadcast::channel(16);
         let (shutdown_tx, _) = watch::channel(false);
         let state = AppState {
+            read_only: false,
             remote_page: None,
             uploads: Default::default(),
             access_key: "test-key".into(),
@@ -1431,6 +1349,29 @@ pub(crate) mod tests {
         let mut req = head.into_bytes();
         req.extend_from_slice(body);
         http_raw(addr, &req).await
+    }
+
+    #[tokio::test]
+    async fn binary_replacement_after_text_prefix_blocks_save() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("note.md");
+        std::fs::write(&path, "original").unwrap();
+        let (addr, _) = spawn_test_server(path.clone()).await;
+        let mut bytes = vec![b'a'; 8192];
+        bytes.push(0);
+        std::fs::write(&path, &bytes).unwrap();
+        let (_, _, body) = http_request(addr, "GET", "/api/file", None).await;
+        let file: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(file["kind"], "binary");
+        assert_eq!(file["read_only"], true);
+        assert!(file.get("content").is_none());
+        let payload = serde_json::json!({
+            "base_version": version("original"), "content": "edited"
+        })
+        .to_string();
+        let (status, _, _) = http_request(addr, "PUT", "/api/file", Some(&payload)).await;
+        assert_eq!(status, 403);
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 
     #[tokio::test]

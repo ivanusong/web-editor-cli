@@ -1,11 +1,13 @@
 mod access;
 mod assets;
 mod config;
+mod document;
 mod network;
 mod opener;
 mod picker;
 mod relay;
 mod server;
+mod stream;
 mod tunnel;
 mod watcher;
 
@@ -23,7 +25,7 @@ use tokio::sync::{broadcast, watch, Notify, RwLock};
 use tracing::{error, info, warn};
 
 use opener::{close_rex_forwards, find_rex_forwards, open_browser, resolve_rex_mode};
-use server::{read_file_with_mtime, router, AppState};
+use server::{router, AppState};
 use watcher::spawn_watcher;
 
 const VERSION: &str = match option_env!("WEDIT_VERSION") {
@@ -44,7 +46,7 @@ struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
 
-    /// UTF-8 text file to edit or directory to browse interactively
+    /// File to edit or download, or directory to browse interactively
     #[arg(default_value = ".")]
     file: PathBuf,
 
@@ -508,9 +510,8 @@ async fn main() {
         }
     };
 
-    let initial_version = match read_file_with_mtime(&file_path).await {
-        Ok(Some((content, _))) => server::version(&content),
-        Ok(None) => "missing".into(),
+    let (initial_version, read_only) = match document::snapshot(&file_path).await {
+        Ok(file) => (file.version, file.content.is_none()),
         Err(err) => {
             error!(path = %file_path.display(), error = %err, "failed to read initial file");
             fail_startup(
@@ -561,7 +562,13 @@ async fn main() {
         auto_exit_triggered: Arc::new(AtomicBool::new(false)),
         exit_reason: Arc::new(Mutex::new(None)),
         pending_nav_at: Arc::new(Mutex::new(None)),
-        remote_page: assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms),
+        read_only,
+        // Older remote bundles assume every response contains editable text.
+        remote_page: if read_only {
+            None
+        } else {
+            assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms)
+        },
         auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
         // A relayed WS ping only measures the loopback hop.

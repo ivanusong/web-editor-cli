@@ -7,6 +7,7 @@ import {
   AccessKeyError,
   abortFileSocket,
   customCssUrl,
+  downloadUrl,
   connectFileSocket,
   exitSession,
   fetchFile,
@@ -332,6 +333,35 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
+  ui.filenameEl.textContent = initialFile.filename;
+  ui.filenameEl.title = initialFile.path;
+  document.title = `${initialFile.filename} - wedit`;
+
+  if (initialFile.read_only) {
+    const download = document.createElement('a');
+    download.href = downloadUrl();
+    download.download = initialFile.filename;
+    download.textContent = text.downloadOriginal;
+    download.className = 'wedit-btn';
+    ui.loadingEl.replaceChildren(text.readOnly, download);
+    const stop = () => {
+      ui.exitBtn.disabled = true;
+      ui.loadingEl.textContent = text.disconnectedSaved;
+      window.close();
+    };
+    const disconnect = connectFileSocket({
+      hasUnsavedChanges: () => false,
+      onShutdown: stop,
+      onFileChanged: version => { download.hidden = version === 'missing'; },
+    });
+    ui.exitBtn.addEventListener('click', () => {
+      void exitSession().catch(() => {});
+      disconnect('exit-saved');
+      stop();
+    });
+    return;
+  }
+
   const customFontFamily = initialFile.config?.font_family?.trim();
   if (customFontFamily) {
     document.documentElement.style.setProperty('--wedit-font-sans', customFontFamily);
@@ -343,10 +373,6 @@ async function bootstrap(): Promise<void> {
     link.href = customCssUrl();
     document.head.appendChild(link);
   }
-
-  ui.filenameEl.textContent = initialFile.filename;
-  ui.filenameEl.title = initialFile.path;
-  document.title = `${initialFile.filename} - wedit`;
 
   // State machine
   let lastSavedContent = initialFile.content;
@@ -897,7 +923,15 @@ async function bootstrap(): Promise<void> {
     if (version === baseVersion && !pendingExternal && ui.bannerEl.hidden) return;
     let disk: FilePayload;
     try {
-      disk = await fetchFile();
+      const updated = await fetchFile();
+      if (updated.read_only) {
+        if (id === refreshId && !stopped) {
+          clearSaveTimer();
+          showFileWarning(text.readOnly, true);
+        }
+        return;
+      }
+      disk = updated;
     } catch (err) {
       if (err instanceof AccessKeyError) {
         stopForDisconnect(false);

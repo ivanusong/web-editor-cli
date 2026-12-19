@@ -1,12 +1,13 @@
+use http_body_util::BodyExt;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Full};
-use hyper::header::{HeaderMap, CONTENT_TYPE, LOCATION};
-use hyper::{Request, StatusCode};
-use hyper_util::rt::TokioIo;
+mod common;
+use common::{http, http_pending};
+use hyper::header::{CONTENT_TYPE, LOCATION};
+use hyper::StatusCode;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
@@ -15,48 +16,6 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::{client_async, WebSocketStream};
 use web_editor_cli::protocol::Frame;
-
-async fn http_pending(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Vec<u8>,
-) -> hyper::Response<hyper::body::Incoming> {
-    let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-        .await
-        .unwrap();
-    tokio::spawn(conn);
-    let mut req = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(hyper::header::HOST, format!("127.0.0.1:{port}"))
-        .header(hyper::header::CONNECTION, "close");
-    for (k, v) in headers {
-        req = req.header(*k, *v);
-    }
-    sender
-        .send_request(req.body(Full::new(Bytes::from(body))).unwrap())
-        .await
-        .unwrap()
-}
-
-async fn http(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: Vec<u8>,
-) -> (StatusCode, HeaderMap, Bytes) {
-    let resp = http_pending(port, method, path, headers, body).await;
-    let (parts, body) = resp.into_parts();
-    (
-        parts.status,
-        parts.headers,
-        body.collect().await.unwrap().to_bytes(),
-    )
-}
 
 async fn websocket(
     port: u16,
@@ -544,6 +503,13 @@ async fn exercise_relay() {
     assert_eq!(file["content"], "# Hello\n");
     let version = file["version"].as_str().unwrap().to_owned();
     let asset_key = file["asset_key"].as_str().unwrap().to_owned();
+
+    let raw = format!("{page_path}api/raw?s={asset_key}");
+    let (status, headers, body) =
+        http(relay_port, "GET", &raw, &[("range", "bytes=2-6")], vec![]).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(headers["content-range"], "bytes 2-6/8");
+    assert_eq!(&body[..], b"Hello");
 
     // Write file through the relay and verify both disk and subsequent reads.
     let saved = put_file(
