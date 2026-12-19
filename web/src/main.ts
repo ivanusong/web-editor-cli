@@ -320,7 +320,7 @@ async function bootstrap(): Promise<void> {
     ui.status.hidden = false;
     ui.status.dataset.state = 'read-only';
     ui.status.innerHTML = `<span class="wedit-status-label">${text.readOnly}</span>`;
-    ui.status.title = text.readOnly;
+    ui.status.title = text.readOnlyNotice;
     ui.saveBtn.hidden = true;
   };
 
@@ -938,7 +938,7 @@ async function bootstrap(): Promise<void> {
           clearSaveTimer();
           pendingExternal = 'read-only';
           setSaveStatus(isDirty ? 'dirty' : 'saved');
-          showFileWarning(text.readOnly, true);
+          showFileWarning(text.readOnlyNotice, true);
         }
         return;
       }
