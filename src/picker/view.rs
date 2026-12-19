@@ -50,7 +50,7 @@ impl Grid {
     fn layout(&mut self, width: usize, labels: impl Iterator<Item = usize>) {
         self.width = width;
         let cap = (width / 2).clamp(16, 36).min(width);
-        // Each cell includes two spaces for the selection marker.
+        // Each cell includes two spaces between columns.
         let sizes: Vec<_> = labels.map(|n| (n + 2).min(cap)).collect();
         let max_cols = (width / 3).min(sizes.len()).max(1);
         for cols in (1..=max_cols).rev() {
@@ -97,19 +97,32 @@ impl Screen {
         if grid.width != width {
             grid.layout(width, items.iter().map(|item| item.label.width()));
         }
-        let rows = usize::from((h / 2).saturating_sub(3)).max(1).min(grid.rows);
+        let filtering = editing || !query.is_empty();
+        let extra = 2 + u16::from(filtering);
+        let rows = usize::from((h / 2).saturating_sub(extra))
+            .max(1)
+            .min(grid.rows);
         let row = index % grid.rows;
         grid.top = grid
             .top
             .min(grid.rows - rows)
             .clamp((row + 1).saturating_sub(rows), row);
         let count = format!(" {}/{}", (index + 1).min(items.len()), items.len());
+        let selected = items.get(index).map_or("", |item| item.label.as_str());
+        let available = width.saturating_sub(count.len());
+        let name = fit(selected, available);
+        let prefix = if selected.is_empty() || path.ends_with(std::path::MAIN_SEPARATOR) {
+            path.to_owned()
+        } else {
+            format!("{path}{}", std::path::MAIN_SEPARATOR)
+        };
         self.rewind()?;
         let out = &mut self.out;
         queue!(
             out,
             Hide,
-            Print(fit(path, width.saturating_sub(count.len())).cyan()),
+            Print(fit(&prefix, available - name.width()).cyan()),
+            Print(name.bold()),
             Print(fit(&count, width))
         )?;
         for row in grid.top..grid.top + rows {
@@ -121,26 +134,23 @@ impl Screen {
                 let i = col * grid.rows + row;
                 let Some(item) = items.get(i) else { break };
                 let name = fit(&item.label, cell.saturating_sub(2));
-                let padding = cell.saturating_sub(name.width() + 2);
+                let padding = cell.saturating_sub(name.width());
                 if i == index {
-                    queue!(out, Print(format!("> {name}").bold().reverse()))?;
+                    queue!(out, Print(name.bold().reverse()))?;
                 } else if item.is_dir {
-                    queue!(out, Print("  "), Print(name.blue().bold()))?;
+                    queue!(out, Print(name.blue().bold()))?;
                 } else {
-                    queue!(out, Print("  "), Print(name))?;
+                    queue!(out, Print(name))?;
                 }
                 if i + grid.rows < items.len() {
                     queue!(out, Print(" ".repeat(padding)))?;
                 }
             }
         }
-        let selected = items.get(index).map_or("", |item| &item.label);
-        let status = if editing || !query.is_empty() {
-            format!("/ {query}{}", if editing { "▏" } else { "  " })
-                + if editing { "" } else { selected }
-        } else {
-            selected.to_owned()
-        };
+        if filtering {
+            let status = format!("/ {query}{}", if editing { "▏" } else { "" });
+            queue!(out, Print("\r\n"), Print(fit(&status, width)))?;
+        }
         let help = if editing {
             "↑↓←→ Move   Enter Open   Esc Navigate"
         } else if width >= 66 {
@@ -151,11 +161,10 @@ impl Screen {
         queue!(
             out,
             Print("\r\n"),
-            Print(fit(&status, width)),
-            Print("\r\n"),
-            Print(fit(help, width).dark_grey())
+            Print(fit(help, width).dark_grey()),
+            MoveUp(rows as u16 + extra - 1),
+            MoveToColumn(0)
         )?;
-        queue!(out, MoveUp(rows as u16 + 2), MoveToColumn(0))?;
         out.flush()?;
         Ok(grid.rows)
     }
