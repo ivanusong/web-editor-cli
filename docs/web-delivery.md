@@ -73,9 +73,11 @@ bun run build      # dist/，随 CLI 内嵌
 bun run build:web  # dist-web/，独立静态资源包
 ```
 
-目前两版提供相同的编辑功能。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。CLI 加载远程包的功能尚未接入。
+目前两版提供相同的编辑功能。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。[远程加载器](../web/src/remote-loader.ts) 已实现，尚未接入 CLI，默认启动仍只使用内置资源。
 
 清单的 `version` 取自 [web/package.json](../web/package.json)，`protocol` 为文件接口版本（当前为 1）。`entry` 和 `styles` 均相对于清单地址解析。入口是 ES 模块，加载样式后由启动页显式调用 `startEditor()`。
+
+加载器给清单、入口脚本和全部样式合计 5 秒。清单中的资源路径以 `./` 开头。脚本和样式并行加载，全部成功后才启用样式并交由启动页启动。失败时移除远程样式，按需加载内置版。动态导入超时后仍可能执行模块顶层代码，因此入口模块只导出启动函数，不自行挂载编辑器。
 
 ## 配置与降级
 

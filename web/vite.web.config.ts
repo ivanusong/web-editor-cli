@@ -1,4 +1,5 @@
 import { defineConfig, mergeConfig } from 'vite';
+import { WEB_PROTOCOL } from './src/web-protocol.ts';
 import { version } from './package.json';
 import embedded from './vite.config.ts';
 
@@ -24,7 +25,7 @@ export default mergeConfig(embedded, defineConfig({
       this.emitFile({
         type: 'asset',
         fileName: 'manifest.json',
-        source: JSON.stringify({ version, protocol: 1, entry: './' + entry.fileName, styles }, null, 2),
+        source: JSON.stringify({ version, protocol: WEB_PROTOCOL, entry: './' + entry.fileName, styles }, null, 2),
       });
     },
   }],

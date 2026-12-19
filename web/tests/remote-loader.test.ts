@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { loadRemoteOrEmbedded } from '../src/remote-loader.ts';
+
+const source = 'https://static.example.com/wedit';
+const manifest = {
+  version: '0.1.0', protocol: 1, entry: './assets/editor.js',
+  styles: ['./assets/base.css', './assets/theme.css'],
+};
+const original = { document: globalThis.document, fetch: globalThis.fetch };
+const remote = { startEditor: mock(async () => {}) };
+const embedded = { startEditor: mock(async () => {}) };
+const fallback = mock(async () => embedded);
+const importModule = mock(async (_url: string) => remote);
+const links: HTMLLinkElement[] = [];
+let respond: () => Promise<Response>;
+let append: (link: HTMLLinkElement) => void;
+
+beforeEach(() => {
+  spyOn(console, 'warn').mockImplementation(() => {});
+  respond = async () => Response.json(manifest);
+  append = link => link.onload?.(new Event('load'));
+  Object.assign(globalThis, {
+    fetch: mock(() => respond()),
+    document: {
+      createElement: () => ({ remove: mock(() => {}) }),
+      head: { append(link: HTMLLinkElement) { links.push(link); append(link); } },
+    },
+  });
+});
+
+afterEach(() => {
+  Object.assign(globalThis, original);
+  links.length = 0;
+  mock.restore();
+  mock.clearAllMocks();
+});
+
+test('resolves assets under the deployment directory and waits for all styles', async () => {
+  const ready = Promise.withResolvers<void>();
+  append = link => {
+    if (links.length === 2) ready.resolve();
+    else link.onload?.(new Event('load'));
+  };
+  const pending = loadRemoteOrEmbedded(source, fallback, { importModule });
+  await ready.promise;
+  expect(fetch).toHaveBeenCalledWith(new URL(source + '/manifest.json'),
+    expect.objectContaining({ credentials: 'omit', cache: 'no-cache' }));
+  expect(importModule).toHaveBeenCalledWith(source + '/assets/editor.js');
+  expect(links.map(link => link.href)).toEqual([source + '/assets/base.css', source + '/assets/theme.css']);
+  expect(links.every(link => link.media === 'not all')).toBe(true);
+  links[1].onload?.(new Event('load'));
+  expect(await pending).toBe(remote);
+  expect(links.every(link => link.media === 'all')).toBe(true);
+  expect(fallback).not.toHaveBeenCalled();
+  expect(remote.startEditor).not.toHaveBeenCalled();
+});
+
+for (const [name, response] of [
+  ['offline', () => Promise.reject(new Error('offline'))],
+  ['HTTP error', async () => new Response(null, { status: 404 })],
+  ['invalid JSON', async () => new Response('!')],
+  ['incompatible protocol', async () => Response.json({ ...manifest, protocol: 2 })],
+  ['absolute entry', async () => Response.json({ ...manifest, entry: 'https://other.example/app.js' })],
+  ['missing entry', async () => Response.json({ ...manifest, entry: null })],
+] as const) {
+  test(`${name} falls back before requesting assets`, async () => {
+    respond = response;
+    expect(await loadRemoteOrEmbedded(source, fallback, { importModule })).toBe(embedded);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(importModule).not.toHaveBeenCalled();
+    expect(links).toHaveLength(0);
+  });
+}
+
+for (const failure of ['CSS', 'JS', 'missing export', 'timeout']) {
+  test(`${failure} removes remote styles and selects the embedded editor once`, async () => {
+    const late = Promise.withResolvers<typeof remote>();
+    if (failure === 'CSS') append = link => link.onerror?.(new Event('error'));
+    const editor = await loadRemoteOrEmbedded(source, fallback, {
+      timeoutMs: failure === 'timeout' ? 10 : 5000,
+      importModule: async () => {
+        if (failure === 'JS') throw new Error('import failed');
+        if (failure === 'missing export') return {};
+        return failure === 'timeout' ? late.promise : remote;
+      },
+    });
+    expect(editor).toBe(embedded);
+    await editor.startEditor();
+    late.resolve(remote);
+    await Bun.sleep(0);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(remote.startEditor).not.toHaveBeenCalled();
+    expect(embedded.startEditor).toHaveBeenCalledTimes(1);
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link.remove).toHaveBeenCalledTimes(1);
+      expect(link.media).toBe('not all');
+    }
+  });
+}
+
+test('a manifest arriving after timeout cannot start resource loading', async () => {
+  const late = Promise.withResolvers<Response>();
+  respond = () => late.promise;
+  expect(await loadRemoteOrEmbedded(source, fallback, { timeoutMs: 10, importModule })).toBe(embedded);
+  late.resolve(Response.json(manifest));
+  await Bun.sleep(0);
+  expect(importModule).not.toHaveBeenCalled();
+  expect(links).toHaveLength(0);
+});
+
+test('an embedded failure propagates to the startup error handler without a retry', async () => {
+  respond = async () => new Response(null, { status: 503 });
+  const failure = new Error('embedded editor unavailable');
+  const fail = mock(async () => { throw failure; });
+  await expect(loadRemoteOrEmbedded(source, fail)).rejects.toBe(failure);
+  expect(fail).toHaveBeenCalledTimes(1);
+});
