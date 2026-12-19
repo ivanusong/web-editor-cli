@@ -1,6 +1,3 @@
-import '@milkdown/crepe/theme/common/style.css';
-import '@milkdown/crepe/theme/frame.css';
-import './styles/theme.css';
 import { mountTypography } from './typography.ts';
 import { shortcutRows } from './shortcuts.ts';
 import { isChinese, text } from './i18n.ts';
