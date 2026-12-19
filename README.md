@@ -159,7 +159,22 @@ wedit notes.md --web https://editor.example.com/wedit/
 wedit notes.md --offline  # Ignore a configured Web source for this session
 ```
 
-To persist the URL, set `source` under `[web]` in the config file. Both flags override this setting and are mutually exclusive. A failed or incompatible remote load falls back to the embedded editor. Sharing still uses the selected relay.
+List trusted directories in order of preference. Replace the former `[web].source` setting with one or more `[[web.sources]]` entries.
+
+```toml
+[web]
+timeout_ms = 5000
+
+[[web.sources]]
+url = "https://editor.example.com/wedit/"
+
+[[web.sources]]
+url = "https://backup.example.com/wedit/"
+```
+
+The browser starts manifest requests 300 ms apart and advances immediately on failure. The first compatible manifest selects the bundle. If its script or styles fail, the browser tries another source. The timeout covers all attempts. When time runs out or all sources fail, the embedded editor opens.
+
+`--web` replaces the list with one URL for the session. `--offline` skips the list. These flags are mutually exclusive and do not affect relay selection.
 
 ## Configuration
 

@@ -1,8 +1,8 @@
 import { launch } from './launch.ts';
 import { loadRemoteOrEmbedded } from './remote-loader.ts';
 
-const source = document.documentElement.dataset.webSource;
+const { webSources, webTimeout } = document.documentElement.dataset;
 const embedded = () => import('./editor-module.ts');
-void launch(source && window.weditAccessKey
-  ? loadRemoteOrEmbedded(source, embedded)
+void launch(webSources && window.weditAccessKey
+  ? loadRemoteOrEmbedded(webSources.split(' '), embedded, { timeoutMs: Number(webTimeout) })
   : embedded());

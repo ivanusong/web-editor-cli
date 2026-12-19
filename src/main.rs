@@ -561,7 +561,7 @@ async fn main() {
         auto_exit_triggered: Arc::new(AtomicBool::new(false)),
         exit_reason: Arc::new(Mutex::new(None)),
         pending_nav_at: Arc::new(Mutex::new(None)),
-        web_source: cfg.web_source.clone(),
+        remote_page: assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms),
         auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
         // A relayed WS ping only measures the loopback hop.

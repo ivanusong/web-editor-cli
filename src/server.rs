@@ -52,7 +52,7 @@ struct PostCursorRequest {
 
 #[derive(Clone)]
 pub struct AppState {
-    pub web_source: Option<String>,
+    pub remote_page: Option<Bytes>,
     pub access_key: String,
     pub uploads: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     pub asset_key: String,
@@ -1257,15 +1257,12 @@ async fn serve_index(
     headers: HeaderMap,
 ) -> Response {
     record_document_navigation(&state, &method, &headers);
-    if let Some(source) = &state.web_source {
-        if let Some(page) = crate::assets::remote_page(source) {
-            return (
-                [(header::CACHE_CONTROL, "no-store")],
-                axum::response::Html(page),
-            )
-                .into_response();
-        }
-        warn!("missing remote startup page, using embedded editor");
+    if let Some(page) = state.remote_page {
+        return (
+            [(header::CACHE_CONTROL, "no-store")],
+            axum::response::Html(page),
+        )
+            .into_response();
     }
     serve_embedded_or_404("index.html", &headers)
 }
@@ -1333,7 +1330,7 @@ pub(crate) mod tests {
         let (events_tx, _) = broadcast::channel(16);
         let (shutdown_tx, _) = watch::channel(false);
         let state = AppState {
-            web_source: None,
+            remote_page: None,
             uploads: Default::default(),
             access_key: "test-key".into(),
             asset_key: "test-asset".to_string(),

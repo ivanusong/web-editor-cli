@@ -294,7 +294,13 @@ async fn share_races_slow_relay_and_stops_after_first_success() {
     std::fs::write(
         &config,
         format!(
-            r#"[[relays]]
+            r#"[web]
+timeout_ms = 4321
+[[web.sources]]
+url = "https://cdn.example.com/editor/"
+[[web.sources]]
+url = "https://backup.example.com/"
+[[relays]]
 url = "http://{}"
 token = "first"
 [[relays]]
@@ -313,7 +319,6 @@ url = "http://{}"
         .current_dir(dir.path())
         .env("WEDIT_CONFIG", config)
         .args(["notes.md", "--share", "--json", "--no-open", "--port", "0"])
-        .args(["--web", "https://cdn.example.com/editor/"])
         .stdout(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
@@ -343,7 +348,10 @@ url = "http://{}"
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["cache-control"], "no-store");
     let page = std::str::from_utf8(&body).unwrap();
-    assert!(page.contains(r#"data-web-source="https://cdn.example.com/editor/""#));
+    assert!(page.contains(
+        r#"data-web-sources="https://cdn.example.com/editor/ https://backup.example.com/""#
+    ));
+    assert!(page.contains(r#"data-web-timeout="4321""#));
     assert!(page.contains("./assets/remote-"));
     assert!(!page.contains("rel=\"stylesheet\""));
     assert!(page.contains("fetch('api/file'"));

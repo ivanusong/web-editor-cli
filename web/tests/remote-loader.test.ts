@@ -13,6 +13,7 @@ const fallback = mock(async () => embedded);
 const importModule = mock(async (_url: string) => remote);
 const links: HTMLLinkElement[] = [];
 let respond: () => Promise<Response>;
+const request = mock((_url: URL, _init: RequestInit) => respond());
 let append: (link: HTMLLinkElement) => void;
 
 beforeEach(() => {
@@ -20,7 +21,7 @@ beforeEach(() => {
   respond = async () => Response.json(manifest);
   append = link => link.onload?.(new Event('load'));
   Object.assign(globalThis, {
-    fetch: mock(() => respond()),
+    fetch: request,
     document: {
       createElement: () => ({ remove: mock(() => {}) }),
       head: { append(link: HTMLLinkElement) { links.push(link); append(link); } },
@@ -41,7 +42,7 @@ test('resolves assets under the deployment directory and waits for all styles', 
     if (links.length === 2) ready.resolve();
     else link.onload?.(new Event('load'));
   };
-  const pending = loadRemoteOrEmbedded(source, fallback, { importModule });
+  const pending = loadRemoteOrEmbedded([source], fallback, { importModule });
   await ready.promise;
   expect(fetch).toHaveBeenCalledWith(new URL(source + '/manifest.json'),
     expect.objectContaining({ credentials: 'omit', cache: 'no-cache' }));
@@ -65,7 +66,7 @@ for (const [name, response] of [
 ] as const) {
   test(`${name} falls back before requesting assets`, async () => {
     respond = response;
-    expect(await loadRemoteOrEmbedded(source, fallback, { importModule })).toBe(embedded);
+    expect(await loadRemoteOrEmbedded([source], fallback, { importModule })).toBe(embedded);
     expect(fallback).toHaveBeenCalledTimes(1);
     expect(importModule).not.toHaveBeenCalled();
     expect(links).toHaveLength(0);
@@ -76,7 +77,7 @@ for (const failure of ['CSS', 'JS', 'missing export', 'timeout']) {
   test(`${failure} removes remote styles and selects the embedded editor once`, async () => {
     const late = Promise.withResolvers<typeof remote>();
     if (failure === 'CSS') append = link => link.onerror?.(new Event('error'));
-    const editor = await loadRemoteOrEmbedded(source, fallback, {
+    const editor = await loadRemoteOrEmbedded([source], fallback, {
       timeoutMs: failure === 'timeout' ? 10 : 5000,
       importModule: async () => {
         if (failure === 'JS') throw new Error('import failed');
@@ -102,7 +103,7 @@ for (const failure of ['CSS', 'JS', 'missing export', 'timeout']) {
 test('a manifest arriving after timeout cannot start resource loading', async () => {
   const late = Promise.withResolvers<Response>();
   respond = () => late.promise;
-  expect(await loadRemoteOrEmbedded(source, fallback, { timeoutMs: 10, importModule })).toBe(embedded);
+  expect(await loadRemoteOrEmbedded([source], fallback, { timeoutMs: 10, importModule })).toBe(embedded);
   late.resolve(Response.json(manifest));
   await Bun.sleep(0);
   expect(importModule).not.toHaveBeenCalled();
@@ -113,6 +114,85 @@ test('an embedded failure propagates to the startup error handler without a retr
   respond = async () => new Response(null, { status: 503 });
   const failure = new Error('embedded editor unavailable');
   const fail = mock(async () => { throw failure; });
-  await expect(loadRemoteOrEmbedded(source, fail)).rejects.toBe(failure);
+  await expect(loadRemoteOrEmbedded([source], fail)).rejects.toBe(failure);
   expect(fail).toHaveBeenCalledTimes(1);
+});
+
+const backup = 'https://backup.example.com/app';
+
+test('a fast primary avoids probing the backup', async () => {
+  expect(await loadRemoteOrEmbedded([source, backup], fallback, { importModule })).toBe(remote);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a slow primary loses the staggered race and cannot mount a late bundle', async () => {
+  const late = Promise.withResolvers<Response>();
+  const times: number[] = [];
+  respond = async () => {
+    times.push(performance.now());
+    return times.length === 1 ? late.promise : Response.json(manifest);
+  };
+  const result = await loadRemoteOrEmbedded([source, backup, 'https://unused.example'], fallback, { importModule });
+  expect(result).toBe(remote);
+  expect(times).toHaveLength(2);
+  expect(times[1] - times[0]).toBeGreaterThanOrEqual(290);
+  expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
+  late.resolve(Response.json(manifest));
+  await Bun.sleep(0);
+  expect(importModule).toHaveBeenCalledTimes(1);
+  expect(importModule).toHaveBeenCalledWith(backup + '/assets/editor.js');
+});
+
+test('incompatible metadata advances immediately even with a short total budget', async () => {
+  let attempts = 0;
+  respond = async () => Response.json({ ...manifest, protocol: ++attempts === 1 ? 9 : 1 });
+  expect(await loadRemoteOrEmbedded([source, backup], fallback, { importModule, timeoutMs: 150 })).toBe(remote);
+  expect(importModule).toHaveBeenCalledTimes(1);
+  expect(importModule).toHaveBeenCalledWith(backup + '/assets/editor.js');
+});
+
+for (const asset of ['CSS', 'JS']) {
+  test(`broken ${asset} retries a complete bundle from the backup`, async () => {
+    append = link => {
+      if (asset === 'CSS' && link.href.startsWith(source)) link.onerror?.(new Event('error'));
+      else link.onload?.(new Event('load'));
+    };
+    const result = await loadRemoteOrEmbedded([source, backup], fallback, {
+      importModule: async url => {
+        if (url.startsWith(source)) {
+          if (asset === 'JS') throw new Error('missing module');
+          return { startEditor: mock() };
+        }
+        return remote;
+      },
+    });
+    expect(result).toBe(remote);
+    expect(links).toHaveLength(4);
+    for (const link of links.slice(0, 2)) expect(link.remove).toHaveBeenCalledTimes(1);
+    for (const link of links.slice(2)) {
+      expect(link.href.startsWith(backup)).toBe(true);
+      expect(link.media).toBe('all');
+    }
+    expect(fallback).not.toHaveBeenCalled();
+  });
+}
+
+test('exhaustion falls back once, without starting the embedded editor during the race', async () => {
+  respond = async () => new Response(null, { status: 404 });
+  expect(await loadRemoteOrEmbedded([source, backup], fallback, { importModule })).toBe(embedded);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fallback).toHaveBeenCalledTimes(1);
+  expect(importModule).not.toHaveBeenCalled();
+});
+
+test('a shared deadline stops pending probes before starting another source', async () => {
+  const late = Promise.withResolvers<Response>();
+  respond = () => late.promise;
+  expect(await loadRemoteOrEmbedded([source, backup], fallback, { timeoutMs: 10, importModule })).toBe(embedded);
+  expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
+  late.resolve(Response.json(manifest));
+  await Bun.sleep(310);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(importModule).not.toHaveBeenCalled();
+  expect(fallback).toHaveBeenCalledTimes(1);
 });

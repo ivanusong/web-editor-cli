@@ -25,7 +25,10 @@ fn main() {
 fn ensure_web_dist(dist_dir: &Path) {
     let index_html = dist_dir.join("index.html");
 
-    if index_html.exists() && dist_dir.join("remote.html").exists() {
+    if index_html.exists()
+        && fs::read_to_string(dist_dir.join("remote.html"))
+            .is_ok_and(|page| page.contains("__WEDIT_SOURCES__"))
+    {
         return;
     }
 

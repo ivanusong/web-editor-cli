@@ -13,45 +13,85 @@ function loadStyle(link: HTMLLinkElement): Promise<void> {
   });
 }
 
+async function fetchManifest(source: string, signal: AbortSignal) {
+  const base = new URL(source);
+  if (!/^https?:$/.test(base.protocol)) throw new Error('Invalid Web source');
+  if (!base.pathname.endsWith('/')) base.pathname += '/';
+  const url = new URL('manifest.json', base);
+  const response = await fetch(url, { signal, cache: 'no-cache', credentials: 'omit' });
+  if (!response.ok) throw new Error(`Web manifest HTTP ${response.status}`);
+  const manifest = await response.json();
+  signal.throwIfAborted();
+  if (manifest?.protocol !== WEB_PROTOCOL || typeof manifest.version !== 'string' ||
+      !manifest.version.trim() || !Array.isArray(manifest.styles) || !manifest.styles.length) {
+    throw new Error('Invalid or incompatible Web manifest');
+  }
+
+  function asset(path: unknown) {
+    if (typeof path !== 'string' || !path.startsWith('./') || path.length <= 2) {
+      throw new Error('Invalid asset path');
+    }
+    return new URL(path, response.url || url).href;
+  }
+  const entry = asset(manifest.entry);
+  const styles: string[] = manifest.styles.map(asset);
+  return { entry, styles };
+}
+
 // Keep the fallback lazy. Importing the embedded module also loads its styles.
 export async function loadRemoteOrEmbedded(
-  source: string,
+  sources: string[],
   loadEmbedded: () => Promise<Editor>,
   { timeoutMs = 5000, importModule = (url: string) => import(/* @vite-ignore */ url) } = {},
 ): Promise<Editor> {
   const controller = new AbortController();
   const { signal } = controller;
   const links: HTMLLinkElement[] = [];
+  let stagger: ReturnType<typeof setTimeout> | undefined;
 
   async function loadRemote(): Promise<Editor> {
-    const base = new URL(source);
-    if (!/^https?:$/.test(base.protocol)) throw new Error('Invalid Web source');
-    if (!base.pathname.endsWith('/')) base.pathname += '/';
-    const url = new URL('manifest.json', base);
-    const response = await fetch(url, { signal, cache: 'no-cache', credentials: 'omit' });
-    if (!response.ok) throw new Error(`Web manifest HTTP ${response.status}`);
-    const manifest = await response.json();
-    signal.throwIfAborted();
-    if (manifest?.protocol !== WEB_PROTOCOL || typeof manifest.version !== 'string' ||
-        !manifest.version.trim() || !Array.isArray(manifest.styles) || !manifest.styles.length) {
-      throw new Error('Invalid or incompatible Web manifest');
-    }
-
-    function asset(path: unknown) {
-      if (typeof path !== 'string' || !path.startsWith('./') || path.length <= 2) {
-        throw new Error('Invalid asset path');
+    type Candidate = { index: number; assets?: Awaited<ReturnType<typeof fetchManifest>> };
+    const pending = new Map<number, Promise<Candidate>>();
+    let next = 0;
+    while (!signal.aborted && (pending.size || next < sources.length)) {
+      if (next < sources.length) {
+        const index = next++;
+        pending.set(index, fetchManifest(sources[index], signal).then(
+          assets => ({ index, assets }),
+          () => ({ index }),
+        ));
       }
-      return new URL(path, response.url || url).href;
+
+      // Only race manifests. Pause new probes while trying a compatible bundle.
+      const probes: Promise<Candidate | null>[] = [...pending.values()];
+      if (next < sources.length) {
+        probes.push(new Promise(resolve => {
+          stagger = setTimeout(() => resolve(null), 300);
+        }));
+      }
+      const winner = await Promise.race(probes);
+      clearTimeout(stagger);
+      if (!winner) continue;
+      pending.delete(winner.index);
+      signal.throwIfAborted();
+      if (!winner.assets) continue;
+
+      const { entry, styles } = winner.assets;
+      for (const href of styles) {
+        const link = document.createElement('link');
+        link.href = href;
+        links.push(link);
+      }
+      try {
+        const [editor] = await Promise.all([importModule(entry), ...links.map(loadStyle)]);
+        if (typeof editor?.startEditor !== 'function') throw new Error('Missing startEditor export');
+        return editor;
+      } catch (error) {
+        for (const link of links.splice(0)) link.remove();
+        console.warn('Failed to load Web assets:', error);
+      }
     }
-    const entry = asset(manifest.entry);
-    for (const path of manifest.styles) {
-      const link = document.createElement('link');
-      link.href = asset(path);
-      links.push(link);
-    }
-    const [editor] = await Promise.all([importModule(entry), ...links.map(loadStyle)]);
-    if (typeof editor?.startEditor !== 'function') throw new Error('Missing startEditor export');
-    return editor;
+    throw new Error('No compatible Web source available');
   }
 
   // Dynamic import cannot be cancelled. Only the winning result may activate styles.
@@ -64,11 +104,12 @@ export async function loadRemoteOrEmbedded(
     for (const link of links) link.media = 'all';
     return editor;
   } catch (error) {
-    controller.abort();
-    for (const link of links) link.remove();
+    for (const link of links.splice(0)) link.remove();
     console.warn('Using embedded editor:', error);
     return loadEmbedded();
   } finally {
+    controller.abort();
+    clearTimeout(stagger);
     clearTimeout(timer);
   }
 }
