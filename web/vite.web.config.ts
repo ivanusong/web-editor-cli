@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, mergeConfig } from 'vite';
 import { READ_ONLY_CAPABILITY, WEB_PROTOCOL } from './src/web-protocol.ts';
 import pkg from './package.json' with { type: 'json' };
@@ -13,6 +16,20 @@ export default mergeConfig(embedded, defineConfig({
     },
   },
   plugins: [{
+    name: 'wedit-excalidraw-fonts',
+    apply: 'build',
+    generateBundle() {
+      // The SDK resolves its own hashed font filenames relative to the lazy module.
+      const root = dirname(fileURLToPath(import.meta.resolve('@excalidraw/excalidraw')));
+      for (const path of readdirSync(join(root, 'fonts'), { recursive: true, encoding: 'utf8' })) {
+        if (!path.endsWith('.woff2')) continue;
+        this.emitFile({
+          type: 'asset', fileName: 'assets/fonts/' + path.replaceAll('\\', '/'),
+          source: readFileSync(join(root, 'fonts', path)),
+        });
+      }
+    },
+  }, {
     name: 'wedit-web-manifest',
     enforce: 'post',
     generateBundle(_, bundle) {

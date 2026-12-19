@@ -1,6 +1,6 @@
 import { rawUrl, type ReadOnlyFile } from '../api.ts';
 import { text } from '../i18n.ts';
-import type { MountPreview, Preview } from './registry.ts';
+import type { MountPreview, Preview, PreviewContext } from './registry.ts';
 
 const imageTypes = new Set([
   'image/png', 'image/apng', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
@@ -94,7 +94,9 @@ function media(kind: 'audio' | 'video'): MountPreview {
   };
 }
 
-const previewImage: MountPreview = ({ file, meta, show }) => {
+const previewImage: MountPreview = context => showImage(context, rawUrl(context.file));
+
+export function showImage({ file, meta, show }: PreviewContext<{ filename: string }>, url: string) {
   const frame = document.createElement('div');
   frame.className = 'wedit-image-frame';
   const image = document.createElement('img');
@@ -121,5 +123,5 @@ const previewImage: MountPreview = ({ file, meta, show }) => {
     frame.className = '';
     frame.replaceChildren(text.imageFailed);
   };
-  image.src = rawUrl(file);
-};
+  image.src = url;
+}

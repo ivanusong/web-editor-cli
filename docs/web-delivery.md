@@ -101,7 +101,7 @@ CLI 启动、文件接口、WebSocket 和文件监听共用[文件快照](../src
 
 ## 只读预览器注册（5.1）
 
-[注册表](../web/src/viewers/registry.ts) 只处理只读二进制文件。按声明顺序使用第一个 `matches(file)` 命中的条目，仅调用该条目的 `load()`。[内置预览器](../web/src/viewers/native.ts) 同步返回挂载函数。Markdown 和源码仍走文本编辑器，包括显式指定只读的文本。超过大小限制且没有正文的文本仍显示下载卡。
+[注册表](../web/src/viewers/registry.ts) 区分只读二进制文件和有正文的文本预览。按声明顺序使用第一个 `matches(file)` 命中的条目，仅调用该条目的 `load()`。[内置预览器](../web/src/viewers/native.ts) 同步返回挂载函数。未命中文本预览时，Markdown 和源码仍走文本编辑器。超过大小限制且没有正文的文本仍显示下载卡。
 
 挂载函数通过 `show(frame, ...actions)` 复用元数据和下载按钮，可返回清理函数。异步加载期间、加载失败或挂载抛错时显示通用下载卡。文件更新、删除或会话结束时释放上一版预览，过期的模块加载结果不会挂载。预览器自身启动的异步操作由它的清理函数处理，见字体预览。
 
@@ -127,6 +127,13 @@ CLI 启动、文件接口、WebSocket 和文件监听共用[文件快照](../src
 - 展示单元格文本和基础数字、日期格式。公式只显示文件中缓存的结果，缺失时留空。不会重算公式或运行宏，也不还原图表、合并布局等 Excel 排版。
 - 内置版、原文件超过 100 MiB 或解析失败时保留下载。大小限制针对原文件，解压和解析仍可能占用较多内存。暂不支持 `.xls`、`.xlsm` 和 `.ods` 预览。
 
+## Excalidraw 只读预览（5.5）
+
+完整版为非空 `.excalidraw` 文件按需加载[预览模块](../web/src/extensions/excalidraw.ts)。直接使用 `api/file` 返回的 JSON，通过官方库恢复元素、过滤已删除元素，并用 [exportToSvg](https://plus.excalidraw.com/docs/sdk/excalidraw/api/utils/export) 生成静态图片。复用图片预览的适应窗口和原始大小操作，不启用交互式嵌入内容。外部更新后重新生成，旧结果会被丢弃并释放对象 URL。
+
+- 点击「打开源码」保留会话密钥和原查询参数，增加 `source=1` 后重新进入文本编辑器。预览不会写回文件，源码模式遵循原有只读配置。解析失败或空画布保留源码入口。内置版及空文本直接使用文本编辑器，超限文本仍仅下载。
+- 部署完整版时一并上传 `assets/fonts/`。SDK 从预览模块所在的静态站点按需读取字体，跨域部署时字体也要允许 CORS。字体缺失时 SDK 可能尝试公共 CDN。
+
 ## 构建前端
 
 在 `web/` 下执行，两个命令各自只清理自己的输出目录。
@@ -137,7 +144,7 @@ bun run build      # dist/，随 CLI 内嵌
 bun run build:web  # dist-web/，独立静态资源包
 ```
 
-两版共用基础编辑能力，完整版额外提供 DOCX 和 XLSX 预览。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
+两版共用基础编辑能力，完整版额外提供 DOCX、XLSX 和 Excalidraw 预览。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
 
 清单的 `version` 取自 [web/package.json](../web/package.json)，`protocol` 为文件接口版本（当前为 1）。`entry` 和 `styles` 均相对于清单地址解析。入口是 ES 模块，加载样式后由启动页显式调用 `startEditor()`。
 

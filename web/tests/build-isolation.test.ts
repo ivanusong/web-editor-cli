@@ -5,7 +5,7 @@ import full from '../vite.web.config.ts';
 import { READ_ONLY_CAPABILITY, WEB_PROTOCOL } from '../src/web-protocol.ts';
 
 // Matches both flat node_modules and bun's .bun/<pkg>/node_modules layout.
-const parserModule = /(?:^|[\\/])node_modules[\\/](?:\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?(?:docx-preview|jszip|@e965[\\/]xlsx)[\\/]/;
+const parserModule = /(?:^|[\\/])node_modules[\\/](?:\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?(?:docx-preview|jszip|@e965[\\/]xlsx|@excalidraw[\\/]excalidraw|react|react-dom)[\\/]/;
 
 async function bundle(config: UserConfig) {
   const result = await build({
@@ -30,7 +30,7 @@ test('both CLI startup pages exclude all Web-only modules', async () => {
   expect(modules.filter(id => id.includes('/src/extensions/') || parserModule.test(id))).toEqual([]);
 }, 30_000);
 
-test('full Web manifest starts the editor without statically importing Office parsers', async () => {
+test('full Web manifest starts the editor without statically importing preview libraries', async () => {
   const files = await bundle(full);
   const manifest = files.find(f => f.fileName === 'manifest.json');
   if (manifest?.type !== 'asset') throw new Error('Missing Web manifest');
@@ -70,6 +70,12 @@ test('full Web manifest starts the editor without statically importing Office pa
   const dynamicParsers = dynamicChunks.flatMap(parserModules);
   expect(dynamicParsers.some(id => id.includes('docx-preview'))).toBe(true);
   expect(dynamicParsers.some(id => id.includes('jszip'))).toBe(true);
+
+  expect(dynamicParsers.some(id => id.includes('@excalidraw/excalidraw'))).toBe(true);
+  expect(files.some(f => f.fileName.startsWith('assets/fonts/Excalifont/'))).toBe(true);
+  const preview = dynamicChunks.find(c => Object.keys(c.modules).some(id => id.endsWith('/extensions/excalidraw.ts')));
+  // Vite must not inline the directory's index.ts as a data URL.
+  expect(preview?.code).toMatch(/EXCALIDRAW_ASSET_PATH:\s*new URL\([`'"]\.\/[`'"],\s*import\.meta\.url/);
 
   // The XLSX parser is bundled into an inline worker inside its lazy chunk.
   const workbook = chunks.find(c => Object.keys(c.modules).some(id => id.includes('xlsx.worker.ts?worker')));
