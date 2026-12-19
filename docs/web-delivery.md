@@ -12,6 +12,13 @@
 
 只要文件接口兼容，新增查看器只需发布 Web 静态资源，CLI 和 Relay 都无需同步升级。
 
+## 两个主要交付产物
+
+1. **`wedit` 单个可执行文件**包含 CLI、内置基础前端和 Rust Relay。普通编辑不会启动中继服务，`wedit notes.md --share` 连接已有中继，`wedit relay --listen 127.0.0.1:4201` 才启动中继。CLI 和 Rust Relay 共用版本与发布流程，可在不同机器上独立运行。现有 Docker 镜像也以该可执行文件启动中继。
+2. **`wedit-web` 静态资源包**独立构建和发布，供官方与自部署站点使用，无需安装或启动 Relay。
+
+[Cloudflare Worker](deploy-cloudflare.md) 继续作为 Relay 的另一种部署方式。
+
 ## 两个独立的选择
 
 - **前端来源**决定浏览器从哪里加载 JS、CSS、字体和解析库。
