@@ -37,6 +37,35 @@ fn fit(text: &str, width: usize) -> String {
     format!("{}…{}", &text[..start], &text[end..])
 }
 
+// Reuse the column widths while navigating the same filtered directory.
+#[derive(Default)]
+pub(super) struct Grid {
+    width: usize,
+    rows: usize,
+    cells: Vec<usize>,
+    top: usize,
+}
+
+impl Grid {
+    fn layout(&mut self, width: usize, labels: impl Iterator<Item = usize>) {
+        self.width = width;
+        let cap = (width / 2).clamp(16, 36).min(width);
+        // Each cell includes two spaces for the selection marker.
+        let sizes: Vec<_> = labels.map(|n| (n + 2).min(cap)).collect();
+        let max_cols = (width / 3).min(sizes.len()).max(1);
+        for cols in (1..=max_cols).rev() {
+            let rows = sizes.len().div_ceil(cols).max(1);
+            self.cells.clear();
+            self.cells
+                .extend(sizes.chunks(rows).map(|chunk| *chunk.iter().max().unwrap()));
+            if self.cells.iter().sum::<usize>() <= width {
+                self.rows = rows;
+                break;
+            }
+        }
+    }
+}
+
 pub(super) struct Screen {
     out: io::BufWriter<io::Stderr>,
 }
@@ -59,22 +88,21 @@ impl Screen {
         path: &str,
         items: &[&Item],
         index: usize,
-        top: &mut usize,
+        grid: &mut Grid,
         query: &str,
         editing: bool,
     ) -> io::Result<usize> {
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1)).max(1);
-        let cols = (width / 18).max(1);
-        let cell = width / cols;
-        let rows = usize::from((h / 2).saturating_sub(3))
-            .max(1)
-            .min(items.len().div_ceil(cols).max(1));
-        let row = index / cols;
-        *top = (*top)
-            .min(items.len().div_ceil(cols).saturating_sub(rows))
+        if grid.width != width {
+            grid.layout(width, items.iter().map(|item| item.label.width()));
+        }
+        let rows = usize::from((h / 2).saturating_sub(3)).max(1).min(grid.rows);
+        let row = index % grid.rows;
+        grid.top = grid
+            .top
+            .min(grid.rows - rows)
             .clamp((row + 1).saturating_sub(rows), row);
-        let first = *top * cols;
         let count = format!(" {}/{}", (index + 1).min(items.len()), items.len());
         self.rewind()?;
         let out = &mut self.out;
@@ -84,24 +112,26 @@ impl Screen {
             Print(fit(path, width.saturating_sub(count.len())).cyan()),
             Print(fit(&count, width))
         )?;
-        if items.is_empty() {
-            queue!(out, Print("\r\n"), Print(fit("No matches", width)))?;
-        }
-        for (i, item) in items.iter().enumerate().skip(first).take(rows * cols) {
-            if i % cols == 0 {
-                queue!(out, Print("\r\n"))?;
+        for row in grid.top..grid.top + rows {
+            queue!(out, Print("\r\n"))?;
+            if items.is_empty() {
+                queue!(out, Print(fit("No matches", width)))?;
             }
-            let name = fit(&item.label, cell.saturating_sub(2));
-            let padding = cell.saturating_sub(name.width() + 2);
-            if i == index {
-                queue!(out, Print(format!("> {name}").reverse()))?;
-            } else if item.is_dir {
-                queue!(out, Print("  "), Print(name.cyan()))?;
-            } else {
-                queue!(out, Print("  "), Print(name))?;
-            }
-            if i % cols + 1 < cols {
-                queue!(out, Print(" ".repeat(padding)))?;
+            for (col, &cell) in grid.cells.iter().enumerate() {
+                let i = col * grid.rows + row;
+                let Some(item) = items.get(i) else { break };
+                let name = fit(&item.label, cell.saturating_sub(2));
+                let padding = cell.saturating_sub(name.width() + 2);
+                if i == index {
+                    queue!(out, Print(format!("> {name}").bold().reverse()))?;
+                } else if item.is_dir {
+                    queue!(out, Print("  "), Print(name.blue().bold()))?;
+                } else {
+                    queue!(out, Print("  "), Print(name))?;
+                }
+                if i + grid.rows < items.len() {
+                    queue!(out, Print(" ".repeat(padding)))?;
+                }
             }
         }
         let selected = items.get(index).map_or("", |item| &item.label);
@@ -127,7 +157,7 @@ impl Screen {
         )?;
         queue!(out, MoveUp(rows as u16 + 2), MoveToColumn(0))?;
         out.flush()?;
-        Ok(cols)
+        Ok(grid.rows)
     }
 }
 
@@ -144,4 +174,28 @@ impl Drop for Screen {
 fn fits_wide_names_without_splitting_graphemes() {
     assert_eq!(fit("项目配置文件.toml", 10), "项目….toml");
     assert_eq!(fit("abc", 1), "…");
+}
+
+#[test]
+fn columns_fit_their_longest_label() {
+    let mut grid = Grid::default();
+    let labels = [3, 4, 8, 2, 1];
+    grid.layout(19, labels.into_iter());
+    assert_eq!(grid.rows, 2);
+    assert_eq!(grid.cells, [6, 10, 3]);
+    grid.layout(18, labels.into_iter());
+    assert_eq!(grid.rows, 3);
+    assert_eq!(grid.cells, [10, 4]);
+}
+
+#[test]
+fn layout_handles_empty_results_narrow_terminals_and_long_names() {
+    let mut grid = Grid::default();
+    grid.layout(1, std::iter::empty());
+    assert_eq!(grid.rows, 1);
+    assert!(grid.cells.is_empty());
+    grid.layout(1, [5, 10].into_iter());
+    assert_eq!(grid.cells, [1]);
+    grid.layout(80, [200, 4, 5].into_iter());
+    assert_eq!(grid.cells, [36, 6, 7]);
 }

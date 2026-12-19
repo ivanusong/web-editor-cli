@@ -79,11 +79,11 @@ pub fn pick(dir: &Path) -> Result<Option<PathBuf>, String> {
         let mut visible: Vec<_> = items.iter().collect();
         let mut query = String::new();
         let mut editing = false;
-        let mut top = 0;
+        let mut grid = view::Grid::default();
         let path = current.to_string_lossy().replace(char::is_control, "�");
         loop {
-            let cols = screen
-                .draw(&path, &visible, index, &mut top, &query, editing)
+            let rows = screen
+                .draw(&path, &visible, index, &mut grid, &query, editing)
                 .map_err(|err| err.to_string())?;
             let Event::Key(key) = event::read().map_err(|err| err.to_string())? else {
                 continue;
@@ -92,7 +92,7 @@ pub fn pick(dir: &Path) -> Result<Option<PathBuf>, String> {
                 key,
                 &mut index,
                 visible.len(),
-                cols,
+                rows,
                 &mut query,
                 &mut editing,
             ) {
@@ -104,7 +104,7 @@ pub fn pick(dir: &Path) -> Result<Option<PathBuf>, String> {
                         query.is_empty() || matcher.fuzzy_match(&item.label, &query).is_some()
                     }));
                     index = 0;
-                    top = 0;
+                    grid = view::Grid::default();
                 }
                 Action::Open => {
                     let Some(item) = visible.get(index) else {

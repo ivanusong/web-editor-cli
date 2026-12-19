@@ -13,7 +13,7 @@ pub(super) fn handle(
     key: KeyEvent,
     index: &mut usize,
     len: usize,
-    cols: usize,
+    rows: usize,
     query: &mut String,
     editing: &mut bool,
 ) -> Action {
@@ -53,10 +53,10 @@ pub(super) fn handle(
         Char('/') => *editing = true,
         Home | Char('g') => *index = 0,
         End | Char('G') => *index = last,
-        Left | Char('h') if *index % cols > 0 => *index -= 1,
-        Right | Char('l') if *index % cols + 1 < cols && *index < last => *index += 1,
-        Up | Char('k') if *index >= cols => *index -= cols,
-        Down | Char('j') if *index / cols < last / cols => *index = (*index + cols).min(last),
+        Left | Char('h') if *index >= rows => *index -= rows,
+        Right | Char('l') if *index / rows < last / rows => *index = (*index + rows).min(last),
+        Up | Char('k') if *index % rows > 0 => *index -= 1,
+        Down | Char('j') if *index % rows + 1 < rows && *index < last => *index += 1,
         _ => (),
     }
     Action::Redraw
@@ -88,18 +88,19 @@ mod tests {
     }
 
     #[test]
-    fn grid_edges_and_short_last_row() {
+    fn grid_edges_and_short_last_column() {
         let mut grid = Grid::default();
         for (key, expected) in [
             (Left, 0),
-            (Right, 1),
-            (Char('l'), 2),
-            (Right, 2),
+            (Down, 1),
+            (Char('j'), 2),
+            (Down, 2),
+            (Right, 4),
+            (Char('l'), 4),
             (Down, 4),
-            (Char('j'), 4),
-            (Char('h'), 3),
-            (Left, 3),
-            (Char('k'), 0),
+            (Char('k'), 3),
+            (Up, 3),
+            (Char('h'), 0),
             (End, 4),
             (Home, 0),
             (Char('G'), 4),
@@ -133,7 +134,7 @@ mod tests {
         }
         grid.press(Backspace);
         grid.press(Down);
-        assert_eq!(grid.index, 3);
+        assert_eq!(grid.index, 1);
         assert_eq!(grid.press(Enter), Action::Open);
         grid.press(Esc);
         assert!(!grid.editing);
