@@ -39,6 +39,7 @@ crossterm = "0.29"
 fuzzy-matcher = "0.3"
 unicode-width = "0.2"
 unicode-segmentation = "1"
+infer = { version = "0.22.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
