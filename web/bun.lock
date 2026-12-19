@@ -18,8 +18,6 @@
         "@milkdown/crepe": "^7.25.0",
         "@milkdown/plugin-upload": "^7.25.0",
         "@noble/hashes": "^2.5.1",
-        "@panzoom/panzoom": "4.6.2",
-        "@tldraw/tlschema": "5.7.0",
         "docx-preview": "^0.4.1",
         "yaml": "^2.9.1",
       },
@@ -201,8 +199,6 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.161.0", "", {}, "sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg=="],
 
-    "@panzoom/panzoom": ["@panzoom/panzoom@4.6.2", "", {}, "sha512-Zn3B5/hwa6eYIPRSKX0xf2clv8nviTX8AnAU5kU/EugiTDhG41ya2wlBqYrZJYCWQROr/5XkWObZhIkepi89qw=="],
-
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.4.0", "", {}, "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q=="],
 
     "@rolldown/binding-android-arm64": ["@rolldown/binding-android-arm64@1.4.0", "", {}, "sha512-Yp+iVZ3jPyljcLjH+0uJvcWZ4Gn92+hSoWyEJ76YL7LlPT1D5jxIdhi7tFdAJcszVVHn0bE3XnjWtoeMrQnGjA=="],
@@ -236,16 +232,6 @@
     "@rolldown/binding-win32-x64-msvc": ["@rolldown/binding-win32-x64-msvc@1.4.0", "", {}, "sha512-5o9rlhYacTJjg6lmW/FxDNzVUhXja0OIsEZ0eexT5aauCaFlWu4bv5zCt2ZcXq3Wq2C6RWSEHjBemldmwIOj4A=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.2", "", {}, "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA=="],
-
-    "@tldraw/state": ["@tldraw/state@5.7.0", "", { "dependencies": { "@tldraw/utils": "5.7.0" } }, "sha512-0Pg8WAF96xqW4kCdjHBKRQuip5V3uzrWNCqLH4RVt5LVCMXRGtcTgsY6qFceBjNRaCJyJ2AORw0/GTxIHH8Mnw=="],
-
-    "@tldraw/store": ["@tldraw/store@5.7.0", "", { "dependencies": { "@tldraw/state": "5.7.0", "@tldraw/utils": "5.7.0" } }, "sha512-uwQXTmMob5u+BY5aM0tLNbbQ6XEfkd6AJQz5HVHpmAIKul4hGoEJs9bsvlfHtAESQjykyCQj18VMScEE/OtUwQ=="],
-
-    "@tldraw/tlschema": ["@tldraw/tlschema@5.7.0", "", { "dependencies": { "@tldraw/state": "5.7.0", "@tldraw/store": "5.7.0", "@tldraw/utils": "5.7.0", "@tldraw/validate": "5.7.0" } }, "sha512-NLjlhBNDOpq7Hoj481uGnwCGMT37dLLMmRGQ0YQyjPPTodDS+AZIcgoBe24rXd1RNyKQgVnXgt8f0oK9ZbR6cA=="],
-
-    "@tldraw/utils": ["@tldraw/utils@5.7.0", "", { "dependencies": { "lodash.isequal": "^4.5.0", "lodash.isequalwith": "^4.4.0", "lodash.throttle": "^4.1.1", "lodash.uniq": "^4.5.0" } }, "sha512-AO2s47k+CWtAiYlw/3Dt4sJCrAf4LilzBVeYSoDXc5z6NW+7E0uG34CxHDEWGkD46GKuchHxEvnmZQbCWeEPTg=="],
-
-    "@tldraw/validate": ["@tldraw/validate@5.7.0", "", { "dependencies": { "@tldraw/utils": "5.7.0" } }, "sha512-EwKSnO+Fqm/B6C4Ke9iEulwN3W7L9tN+ERA4eo8Q6DEfy4NGfW5sVdPbcu9iPBBvIjnd1whtyJgnGHCA1FVqkA=="],
 
     "@types/debug": ["@types/debug@4.1.13", "", { "dependencies": { "@types/ms": "*" } }, "sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw=="],
 
@@ -410,14 +396,6 @@
     "lightningcss-win32-x64-msvc": ["lightningcss-win32-x64-msvc@1.33.0", "", { "os": "win32", "cpu": "x64" }, "sha512-OlEICDx/Xl0FqSp4bry8zFnCvGpig3Gl4gCquvYwHuqJKEC1+n9NgDniFvqHGmMv1ZkqDJrDqKKSykTDX+ehuA=="],
 
     "lodash-es": ["lodash-es@4.18.1", "", {}, "sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A=="],
-
-    "lodash.isequal": ["lodash.isequal@4.5.0", "", {}, "sha512-pDo3lu8Jhfjqls6GkMgpahsF9kCyayhgykjyLMNFTKWrpVdAQtYyB4muAMWozBB4ig/dtWAmsMxLEI8wuz+DYQ=="],
-
-    "lodash.isequalwith": ["lodash.isequalwith@4.4.0", "", {}, "sha512-dcZON0IalGBpRmJBmMkaoV7d3I80R2O+FrzsZyHdNSFrANq/cgDqKQNmAHE8UEj4+QYWwwhkQOVdLHiAopzlsQ=="],
-
-    "lodash.throttle": ["lodash.throttle@4.1.1", "", {}, "sha512-wIkUCfVKpVsWo3JSZlc+8MB5it+2AN5W8J7YVMST30UrvcQNZ1Okbj+rbVniijTWE6FGYy4XJq/rHkas8qJMLQ=="],
-
-    "lodash.uniq": ["lodash.uniq@4.5.0", "", {}, "sha512-xfBaXQd9ryd9dlSDvnvI0lvxfLJlYAZzXomUYzLKtUeOQvOP5piqAWuGtrhWeqaXK9hhoM/iyJc5AV+XfsX3HQ=="],
 
     "longest-streak": ["longest-streak@3.1.0", "", {}, "sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g=="],
 

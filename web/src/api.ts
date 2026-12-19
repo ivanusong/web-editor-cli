@@ -40,7 +40,7 @@ export function rawUrl(file: ReadOnlyFile): string {
   return `api/raw?s=${encodeURIComponent(file.asset_key)}&v=${encodeURIComponent(file.version)}`;
 }
 
-export function downloadUrl(file: Pick<FileMetadata, 'asset_key'>): string {
+export function downloadUrl(file: ReadOnlyFile): string {
   return `api/raw?s=${encodeURIComponent(file.asset_key)}&download=1`;
 }
 

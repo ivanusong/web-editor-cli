@@ -5,7 +5,7 @@ import full from '../vite.web.config.ts';
 import { READ_ONLY_CAPABILITY, WEB_PROTOCOL } from '../src/web-protocol.ts';
 
 // Matches both flat node_modules and bun's .bun/<pkg>/node_modules layout.
-const parserModule = /(?:^|[\\/])node_modules[\\/](?:\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?(?:docx-preview|jszip|@e965[\\/]xlsx|@tldraw[\\/]tlschema|@panzoom[\\/]panzoom)[\\/]/;
+const parserModule = /(?:^|[\\/])node_modules[\\/](?:\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?(?:docx-preview|jszip|@e965[\\/]xlsx)[\\/]/;
 
 async function bundle(config: UserConfig) {
   const result = await build({
@@ -30,7 +30,7 @@ test('both CLI startup pages exclude all Web-only modules', async () => {
   expect(modules.filter(id => id.includes('/src/extensions/') || parserModule.test(id))).toEqual([]);
 }, 30_000);
 
-test('full Web manifest starts the editor without statically importing preview libraries', async () => {
+test('full Web manifest starts the editor without statically importing Office parsers', async () => {
   const files = await bundle(full);
   const manifest = files.find(f => f.fileName === 'manifest.json');
   if (manifest?.type !== 'asset') throw new Error('Missing Web manifest');
@@ -70,9 +70,6 @@ test('full Web manifest starts the editor without statically importing preview l
   const dynamicParsers = dynamicChunks.flatMap(parserModules);
   expect(dynamicParsers.some(id => id.includes('docx-preview'))).toBe(true);
   expect(dynamicParsers.some(id => id.includes('jszip'))).toBe(true);
-
-  expect(dynamicParsers.some(id => id.includes('@tldraw/tlschema'))).toBe(true);
-  expect(dynamicParsers.some(id => id.includes('@panzoom/panzoom'))).toBe(true);
 
   // The XLSX parser is bundled into an inline worker inside its lazy chunk.
   const workbook = chunks.find(c => Object.keys(c.modules).some(id => id.includes('xlsx.worker.ts?worker')));

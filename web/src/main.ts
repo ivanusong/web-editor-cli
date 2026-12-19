@@ -16,10 +16,8 @@ import {
 import { captureChanges } from './dirty-baseline.ts';
 import { copyText } from './clipboard.ts';
 import { isTouchDevice, shouldAutoSave } from './editor-preferences.ts';
-import type { PreviewEntry } from './viewers/registry.ts';
-import {
-  mountReadOnly, prefersSourceEditing, resolveTextPreview, selectViewer,
-} from './viewer.ts';
+import type { Preview } from './viewers/registry.ts';
+import { selectViewer, mountReadOnly } from './viewer.ts';
 import type { MarkdownEditorController, EditorMode } from './editor.ts';
 import type { HistoryState } from './source-editor.ts';
 import {
@@ -207,7 +205,7 @@ function buildShell(root: HTMLElement) {
   };
 }
 
-async function bootstrap(extensions: readonly PreviewEntry[]): Promise<void> {
+async function bootstrap(extensions: readonly Preview[]): Promise<void> {
   document.documentElement.lang = isChinese ? 'zh-CN' : 'en';
   const appRoot = document.getElementById('app');
   if (!appRoot) {
@@ -354,11 +352,6 @@ async function bootstrap(extensions: readonly PreviewEntry[]): Promise<void> {
   }
 
   const initialFile = viewer.file;
-  if (!prefersSourceEditing(window.location.search) && resolveTextPreview(initialFile, extensions)) {
-    renderReadOnlyStatus();
-    mountReadOnly(initialFile, ui.loadingEl, ui.exitBtn, extensions);
-    return;
-  }
   const readOnly = initialFile.config?.read_only === true;
   const customFontFamily = initialFile.config?.font_family?.trim();
   if (customFontFamily) {
@@ -1041,7 +1034,7 @@ async function bootstrap(extensions: readonly PreviewEntry[]): Promise<void> {
 
 let startup: Promise<void> | undefined;
 
-export function startEditor(extensions: readonly PreviewEntry[] = []): Promise<void> {
+export function startEditor(extensions: readonly Preview[] = []): Promise<void> {
   // A partial startup may already have installed page-wide listeners.
   return startup ??= bootstrap(extensions);
 }
