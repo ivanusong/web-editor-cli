@@ -5,7 +5,9 @@ import {
   connectFileSocket,
   customCssUrl,
   exitSession,
+  downloadUrl,
   fetchFile,
+  rawUrl,
   resolveAssetUrl,
   saveFile,
   uploadFile,
@@ -310,6 +312,71 @@ test('read-only view ignores stale metadata after deletion and refreshes on rest
     await Bun.sleep(0);
     expect(host.textContent).toContain('1 KiB');
     expect(requests).toBe(2);
+  } finally {
+    Object.assign(globalThis, { document: originalDocument });
+  }
+});
+
+class FakeElement {
+  children: FakeElement[] = [];
+  hidden = false;
+  src = '';
+  href = '';
+  download = '';
+  textContent = '';
+  naturalWidth = 800;
+  naturalHeight = 600;
+  actual = false;
+  classList = { toggle: () => this.actual = !this.actual };
+  onerror?: () => void;
+  onload?: () => void;
+  onclick?: () => void;
+  append(...nodes: FakeElement[]) { this.children.push(...nodes); }
+  replaceChildren(...nodes: FakeElement[]) { this.children = nodes; }
+}
+
+test('read-only image preview falls back to download on error and refreshes on new version', async () => {
+  const originalDocument = globalThis.document;
+  const file = {
+    filename: 'pixel.png', path: '/pixel.png', asset_key: 'key+1', version: 'v1',
+    mtime_ms: 1, kind: 'binary', read_only: true, mime: 'image/png', size: 128,
+  } as const;
+  const host = new FakeElement();
+  let requests = 0;
+  Object.assign(globalThis, {
+    document: { createElement: () => new FakeElement() },
+    fetch: () => {
+      requests++;
+      return Promise.resolve(Response.json({ ...file, version: 'v2', size: 256 }));
+    },
+  });
+  const download = () => host.children[2].children[1];
+  try {
+    mountReadOnly(file, host as unknown as HTMLElement, new EventTarget() as HTMLButtonElement);
+    const first = host.children[0].children[0];
+    expect(first.src).toBe(rawUrl(file));
+    first.onerror!();
+    expect(host.children[0].children).not.toContain(first);
+    expect(download().href).toBe(downloadUrl(file));
+    expect(download().download).toBe(file.filename);
+
+    sockets[0].receive({ type: 'file_changed', version: 'v2' });
+    await Bun.sleep(0);
+    expect(requests).toBe(1);
+    const [frame, details, actions] = host.children;
+    const image = frame.children[0];
+    expect(image.src).toBe(rawUrl({ ...file, version: 'v2' }));
+    image.onload!();
+    expect(details.textContent).toContain('800 × 600');
+    const zoom = actions.children[0];
+    expect(zoom.hidden).toBe(false);
+    zoom.onclick!();
+    expect(frame.actual).toBe(true);
+    expect(zoom.textContent).toBe(text.fitImage);
+    zoom.onclick!();
+    expect(frame.actual).toBe(false);
+    expect(zoom.textContent).toBe(text.actualSize);
+    expect(download().href).toBe(downloadUrl(file));
   } finally {
     Object.assign(globalThis, { document: originalDocument });
   }

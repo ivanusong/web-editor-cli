@@ -1,5 +1,5 @@
 import {
-  connectFileSocket, downloadUrl, exitSession, fetchFile,
+  connectFileSocket, downloadUrl, exitSession, fetchFile, rawUrl,
   type FilePayload, type ReadOnlyFile,
 } from './api.ts';
 import { text } from './i18n.ts';
@@ -22,6 +22,15 @@ export function formatSize(bytes: number): string {
   return `${bytes.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${units[index]}`;
 }
 
+const imageTypes = new Set([
+  'image/png', 'image/apng', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
+  'image/bmp', 'image/x-icon', 'image/vnd.microsoft.icon',
+]);
+
+export function isPreviewImage(file: ReadOnlyFile): boolean {
+  return file.kind === 'binary' && imageTypes.has(file.mime);
+}
+
 function renderFile(host: HTMLElement, file: ReadOnlyFile) {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
@@ -36,7 +45,41 @@ function renderFile(host: HTMLElement, file: ReadOnlyFile) {
   download.download = file.filename;
   download.textContent = text.downloadOriginal;
   download.className = 'wedit-btn';
-  host.replaceChildren(name, details, download);
+  if (!isPreviewImage(file)) {
+    host.replaceChildren(name, details, download);
+    return;
+  }
+
+  const frame = document.createElement('div');
+  frame.className = 'wedit-image-frame';
+  const image = document.createElement('img');
+  image.alt = file.filename;
+  image.decoding = 'async';
+  frame.append(image);
+  const actions = document.createElement('div');
+  actions.className = 'wedit-image-actions';
+  const zoom = document.createElement('button');
+  zoom.type = 'button';
+  zoom.className = 'wedit-btn';
+  zoom.textContent = text.actualSize;
+  zoom.hidden = true;
+  zoom.onclick = () => {
+    const actual = frame.classList.toggle('is-actual');
+    zoom.textContent = actual ? text.fitImage : text.actualSize;
+  };
+  actions.append(zoom, download);
+  host.replaceChildren(frame, details, actions);
+
+  // Each refresh owns its nodes. A late decode cannot replace a newer preview.
+  image.onload = () => {
+    details.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${details.textContent}`;
+    zoom.hidden = false;
+  };
+  image.onerror = () => {
+    frame.className = '';
+    frame.replaceChildren(name, ' · ', text.imageFailed);
+  };
+  image.src = rawUrl(file);
 }
 
 export function mountReadOnly(file: ReadOnlyFile, host: HTMLElement, exit: HTMLButtonElement) {

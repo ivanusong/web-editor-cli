@@ -101,7 +101,7 @@ async fn binary_target_is_read_only_and_raw_streams_ranges() {
             "binary response leaked content"
         );
 
-        let raw = format!("/api/raw?s={asset_key}");
+        let raw = format!("/api/raw?s={asset_key}&v={version}");
         let (status, headers, body) = http(port, "HEAD", &raw, &[], vec![]).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(

@@ -505,7 +505,7 @@ async fn exercise_relay() {
     let version = file["version"].as_str().unwrap().to_owned();
     let asset_key = file["asset_key"].as_str().unwrap().to_owned();
 
-    let raw = format!("{page_path}api/raw?s={asset_key}");
+    let raw = format!("{page_path}api/raw?s={asset_key}&v={version}");
     let (status, headers, body) =
         http(relay_port, "GET", &raw, &[("range", "bytes=2-6")], vec![]).await;
     assert_eq!(status, StatusCode::PARTIAL_CONTENT);

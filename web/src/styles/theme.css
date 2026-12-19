@@ -1268,6 +1268,42 @@ body {
   font-size: var(--ui-13);
 }
 
+.wedit-message-state:has(.wedit-image-frame) {
+  height: calc(100dvh - var(--header-height) - env(safe-area-inset-top, 0px));
+  padding: var(--space-4);
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom, 0px));
+}
+
+.wedit-image-frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+}
+
+.wedit-image-frame img {
+  flex: none;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  background: repeating-conic-gradient(var(--bg-hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+
+.wedit-image-frame.is-actual img {
+  max-width: none;
+  max-height: none;
+}
+
+.wedit-image-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.wedit-image-actions a {
+  text-decoration: none;
+}
+
 .wedit-message-state[hidden] {
   display: none;
 }
