@@ -82,7 +82,7 @@ pub fn pick(dir: &Path) -> Result<Option<PathBuf>, String> {
         let mut grid = view::Grid::default();
         let path = current.to_string_lossy().replace(char::is_control, "�");
         loop {
-            let rows = screen
+            let cols = screen
                 .draw(&path, &visible, index, &mut grid, &query, editing)
                 .map_err(|err| err.to_string())?;
             let Event::Key(key) = event::read().map_err(|err| err.to_string())? else {
@@ -92,7 +92,7 @@ pub fn pick(dir: &Path) -> Result<Option<PathBuf>, String> {
                 key,
                 &mut index,
                 visible.len(),
-                rows,
+                cols,
                 &mut query,
                 &mut editing,
             ) {

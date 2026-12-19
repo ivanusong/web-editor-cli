@@ -56,8 +56,11 @@ impl Grid {
         for cols in (1..=max_cols).rev() {
             let rows = sizes.len().div_ceil(cols).max(1);
             self.cells.clear();
-            self.cells
-                .extend(sizes.chunks(rows).map(|chunk| *chunk.iter().max().unwrap()));
+            self.cells.resize(cols, 0);
+            for (i, &size) in sizes.iter().enumerate() {
+                let cell = &mut self.cells[i % cols];
+                *cell = (*cell).max(size);
+            }
             if self.cells.iter().sum::<usize>() <= width {
                 self.rows = rows;
                 break;
@@ -102,7 +105,8 @@ impl Screen {
         let rows = usize::from((h / 2).saturating_sub(extra))
             .max(1)
             .min(grid.rows);
-        let row = index % grid.rows;
+        let cols = grid.cells.len();
+        let row = index / cols;
         grid.top = grid
             .top
             .min(grid.rows - rows)
@@ -131,7 +135,7 @@ impl Screen {
                 queue!(out, Print(fit("No matches", width)))?;
             }
             for (col, &cell) in grid.cells.iter().enumerate() {
-                let i = col * grid.rows + row;
+                let i = row * cols + col;
                 let Some(item) = items.get(i) else { break };
                 let name = fit(&item.label, cell.saturating_sub(2));
                 let padding = cell.saturating_sub(name.width());
@@ -142,7 +146,7 @@ impl Screen {
                 } else {
                     queue!(out, Print(name))?;
                 }
-                if i + grid.rows < items.len() {
+                if col + 1 < cols && i + 1 < items.len() {
                     queue!(out, Print(" ".repeat(padding)))?;
                 }
             }
@@ -166,7 +170,7 @@ impl Screen {
             MoveToColumn(0)
         )?;
         out.flush()?;
-        Ok(grid.rows)
+        Ok(cols)
     }
 }
 
@@ -189,12 +193,12 @@ fn fits_wide_names_without_splitting_graphemes() {
 fn columns_fit_their_longest_label() {
     let mut grid = Grid::default();
     let labels = [3, 4, 8, 2, 1];
-    grid.layout(19, labels.into_iter());
+    grid.layout(21, labels.into_iter());
     assert_eq!(grid.rows, 2);
-    assert_eq!(grid.cells, [6, 10, 3]);
-    grid.layout(18, labels.into_iter());
+    assert_eq!(grid.cells, [5, 6, 10]);
+    grid.layout(20, labels.into_iter());
     assert_eq!(grid.rows, 3);
-    assert_eq!(grid.cells, [10, 4]);
+    assert_eq!(grid.cells, [10, 6]);
 }
 
 #[test]
@@ -202,7 +206,7 @@ fn layout_handles_empty_results_narrow_terminals_and_long_names() {
     let mut grid = Grid::default();
     grid.layout(1, std::iter::empty());
     assert_eq!(grid.rows, 1);
-    assert!(grid.cells.is_empty());
+    assert_eq!(grid.cells, [0]);
     grid.layout(1, [5, 10].into_iter());
     assert_eq!(grid.cells, [1]);
     grid.layout(80, [200, 4, 5].into_iter());

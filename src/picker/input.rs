@@ -13,7 +13,7 @@ pub(super) fn handle(
     key: KeyEvent,
     index: &mut usize,
     len: usize,
-    rows: usize,
+    cols: usize,
     query: &mut String,
     editing: &mut bool,
 ) -> Action {
@@ -53,10 +53,16 @@ pub(super) fn handle(
         Char('/') => *editing = true,
         Home | Char('g') => *index = 0,
         End | Char('G') => *index = last,
-        Left | Char('h') if *index >= rows => *index -= rows,
-        Right | Char('l') if *index / rows < last / rows => *index = (*index + rows).min(last),
-        Up | Char('k') if *index % rows > 0 => *index -= 1,
-        Down | Char('j') if *index % rows + 1 < rows && *index < last => *index += 1,
+        Left | Char('h') => *index = index.checked_sub(1).unwrap_or(last),
+        Right | Char('l') => *index = if *index == last { 0 } else { *index + 1 },
+        Up | Char('k') if *index >= cols => *index -= cols,
+        Up | Char('k') => {
+            // The preceding column may end one row earlier than the first column.
+            let prev = (*index + cols - 1) % cols;
+            *index = prev + (last - prev) / cols * cols;
+        }
+        Down | Char('j') if *index + cols < len => *index += cols,
+        Down | Char('j') => *index = (*index + 1) % cols,
         _ => (),
     }
     Action::Redraw
@@ -88,26 +94,47 @@ mod tests {
     }
 
     #[test]
-    fn grid_edges_and_short_last_column() {
-        let mut grid = Grid::default();
-        for (key, expected) in [
-            (Left, 0),
-            (Down, 1),
-            (Char('j'), 2),
-            (Down, 2),
-            (Right, 4),
-            (Char('l'), 4),
-            (Down, 4),
-            (Char('k'), 3),
-            (Up, 3),
-            (Char('h'), 0),
-            (End, 4),
-            (Home, 0),
-            (Char('G'), 4),
-            (Char('g'), 0),
+    fn wraps_across_rows_and_columns() {
+        for (forward, back, order) in [
+            (Right, Char('h'), [1, 2, 3, 4, 0]),
+            (Char('j'), Up, [3, 1, 4, 2, 0]),
         ] {
-            grid.press(key);
-            assert_eq!(grid.index, expected);
+            let mut grid = Grid::default();
+            for expected in order {
+                let before = grid.index;
+                grid.press(forward);
+                assert_eq!(grid.index, expected);
+                grid.press(back);
+                assert_eq!(grid.index, before);
+                grid.press(forward);
+            }
+        }
+    }
+
+    #[test]
+    fn navigation_visits_each_item_once() {
+        for len in 0..=24 {
+            for cols in 1..=len.max(1) {
+                for key in [Left, Char('l'), Char('k'), Down] {
+                    let mut seen = vec![false; len];
+                    let mut index = 0;
+                    for _ in 0..len.max(1) {
+                        if len > 0 {
+                            assert!(!seen[index]);
+                            seen[index] = true;
+                        }
+                        handle(
+                            KeyEvent::from(key),
+                            &mut index,
+                            len,
+                            cols,
+                            &mut String::new(),
+                            &mut false,
+                        );
+                    }
+                    assert_eq!(index, 0);
+                }
+            }
         }
     }
 
@@ -134,7 +161,7 @@ mod tests {
         }
         grid.press(Backspace);
         grid.press(Down);
-        assert_eq!(grid.index, 1);
+        assert_eq!(grid.index, 3);
         assert_eq!(grid.press(Enter), Action::Open);
         grid.press(Esc);
         assert!(!grid.editing);
