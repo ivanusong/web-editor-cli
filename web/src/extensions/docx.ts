@@ -1,13 +1,11 @@
 import { renderAsync } from 'docx-preview';
-import { rawUrl } from '../api.ts';
+import { fetchOffice, officeLimit } from './office.ts';
 import { isChinese, text } from '../i18n.ts';
 import type { MountPreview } from '../viewers/registry.ts';
 
-const maxBytes = 100 * 1024 * 1024;
-
 export const mount: MountPreview = ({ file, show, fallback }) => {
   // Unlike native media, the ZIP reader needs the complete file in memory.
-  if (file.size > maxBytes) {
+  if (file.size > officeLimit) {
     fallback(isChinese ? '超过 100 MiB 的 Word 文档仅支持下载。' : 'Word files over 100 MiB are download-only.');
     return;
   }
@@ -16,14 +14,7 @@ export const mount: MountPreview = ({ file, show, fallback }) => {
   fallback(text.loadingFile);
 
   async function render() {
-    const response = await fetch(rawUrl(file), { signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    // The target may have been replaced since the metadata request.
-    if (Number(response.headers.get('content-length')) > maxBytes) {
-      await response.body?.cancel();
-      throw new Error('DOCX exceeds the preview limit');
-    }
-    const data = await response.arrayBuffer();
+    const data = await fetchOffice(file, signal);
     signal.throwIfAborted();
     const body = document.createElement('div');
     await renderAsync(data, body, undefined, {
