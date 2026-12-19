@@ -12,14 +12,20 @@ const remote = { startEditor: mock(async () => {}) };
 const embedded = { startEditor: mock(async () => {}) };
 const fallback = mock(async () => embedded);
 const importModule = mock(async (_url: string) => remote);
+const entryBody = 'export function startEditor() {}';
+const cacheHeaders = { 'cache-control': 'public, max-age=31536000, immutable' };
 const links: HTMLLinkElement[] = [];
 let respond: () => Promise<Response>;
-const request = mock((_url: URL, _init: RequestInit) => respond());
+let respondEntry: (url: URL | string, init: RequestInit) => Promise<Response>;
+const request = mock((url: URL | string, init: RequestInit) =>
+  String(url).endsWith('/manifest.json') ? respond() : respondEntry(url, init));
+const manifestRequests = () => request.mock.calls.filter(([url]) => String(url).endsWith('/manifest.json')).length;
 let append: (link: HTMLLinkElement) => void;
 
 beforeEach(() => {
   spyOn(console, 'warn').mockImplementation(() => {});
   respond = async () => Response.json(manifest);
+  respondEntry = async () => new Response(entryBody, { headers: cacheHeaders });
   append = link => link.onload?.(new Event('load'));
   Object.assign(globalThis, {
     fetch: request,
@@ -45,6 +51,7 @@ test('resolves assets under the deployment directory and waits for all styles', 
   };
   const pending = loadRemoteOrEmbedded([source], fallback, { importModule });
   await ready.promise;
+  await Bun.sleep(0);
   expect(fetch).toHaveBeenCalledWith(new URL(source + '/manifest.json'),
     expect.objectContaining({ credentials: 'omit', cache: 'no-cache' }));
   expect(importModule).toHaveBeenCalledWith(source + '/assets/editor.js');
@@ -55,6 +62,75 @@ test('resolves assets under the deployment directory and waits for all styles', 
   expect(links.every(link => link.media === 'all')).toBe(true);
   expect(fallback).not.toHaveBeenCalled();
   expect(remote.startEditor).not.toHaveBeenCalled();
+});
+
+test('prewarms a cacheable entry with an abortable fetch before importing the real URL', async () => {
+  let entryUrl: URL | string | undefined;
+  let entryInit: RequestInit | undefined;
+  respondEntry = async (url, init) => {
+    entryUrl = url;
+    entryInit = init;
+    return new Response(entryBody, { headers: cacheHeaders });
+  };
+  expect(await loadRemoteOrEmbedded([source], fallback, { importModule })).toBe(remote);
+  expect(entryUrl).toBe(source + '/assets/editor.js');
+  expect(entryInit?.mode).toBe('cors');
+  expect(entryInit?.signal).toBeInstanceOf(AbortSignal);
+  expect(importModule).toHaveBeenCalledTimes(1);
+  expect(importModule).toHaveBeenCalledWith(source + '/assets/editor.js');
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+test('timeout aborts the entry prewarm download', async () => {
+  const aborted = Promise.withResolvers<void>();
+  let entrySignal: AbortSignal | undefined;
+  respondEntry = async (_url, init) => {
+    entrySignal = init.signal ?? undefined;
+    const stream = new ReadableStream({
+      start(controller) {
+        init.signal?.addEventListener('abort', () => {
+          controller.error(new DOMException('Aborted', 'AbortError'));
+          aborted.resolve();
+        });
+      },
+    });
+    return new Response(stream, { headers: cacheHeaders });
+  };
+  expect(await loadRemoteOrEmbedded([source], fallback, { timeoutMs: 10, importModule })).toBe(embedded);
+  await aborted.promise;
+  expect(entrySignal?.aborted).toBe(true);
+  expect(importModule).not.toHaveBeenCalled();
+  expect(fallback).toHaveBeenCalledTimes(1);
+});
+
+for (const cacheControl of [undefined, 'no-cache', 'no-store', 'max-age=0']) {
+  test(`uncacheable entry response (${cacheControl ?? 'missing'}) skips prewarm and imports directly`, async () => {
+    let canceled = 0;
+    let entryCalls = 0;
+    respondEntry = async () => {
+      entryCalls++;
+      const stream = new ReadableStream({ cancel() { canceled++; } });
+      return new Response(stream, cacheControl ? { headers: { 'cache-control': cacheControl } } : undefined);
+    };
+    expect(await loadRemoteOrEmbedded([source], fallback, { importModule })).toBe(remote);
+    expect(entryCalls).toBe(1);
+    expect(canceled).toBe(1);
+    expect(importModule).toHaveBeenCalledTimes(1);
+    expect(importModule).toHaveBeenCalledWith(source + '/assets/editor.js');
+    expect(fallback).not.toHaveBeenCalled();
+  });
+}
+
+test('entry prewarm HTTP error discards the candidate and retries the backup', async () => {
+  respondEntry = async url => String(url).startsWith(source)
+    ? new Response(null, { status: 502, headers: cacheHeaders })
+    : new Response(entryBody, { headers: cacheHeaders });
+  expect(await loadRemoteOrEmbedded([source, backup], fallback, { importModule })).toBe(remote);
+  expect(importModule).toHaveBeenCalledTimes(1);
+  expect(importModule).toHaveBeenCalledWith(backup + '/assets/editor.js');
+  expect(links).toHaveLength(4);
+  for (const link of links.slice(0, 2)) expect(link.remove).toHaveBeenCalledTimes(1);
+  expect(fallback).not.toHaveBeenCalled();
 });
 
 for (const [name, response] of [
@@ -125,7 +201,7 @@ const backup = 'https://backup.example.com/app';
 
 test('a fast primary avoids probing the backup', async () => {
   expect(await loadRemoteOrEmbedded([source, backup], fallback, { importModule })).toBe(remote);
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(manifestRequests()).toBe(1);
 });
 
 test('a slow primary loses the staggered race and cannot mount a late bundle', async () => {
@@ -183,7 +259,7 @@ for (const asset of ['CSS', 'JS']) {
 test('exhaustion falls back once, without starting the embedded editor during the race', async () => {
   respond = async () => new Response(null, { status: 404 });
   expect(await loadRemoteOrEmbedded([source, backup], fallback, { importModule })).toBe(embedded);
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(manifestRequests()).toBe(2);
   expect(fallback).toHaveBeenCalledTimes(1);
   expect(importModule).not.toHaveBeenCalled();
 });
@@ -211,7 +287,7 @@ test('read-only sessions skip unsupported candidates and use a capable backup', 
   let attempts = 0;
   respond = async () => Response.json(responses[attempts++]);
   expect(await loadRemoteOrEmbedded([source, backup, third], fallback, { readOnly: true, importModule })).toBe(remote);
-  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(manifestRequests()).toBe(3);
   expect(importModule).toHaveBeenCalledTimes(1);
   expect(importModule).toHaveBeenCalledWith(third + '/assets/editor.js');
   expect(links.map(link => link.href)).toEqual([third + '/assets/base.css', third + '/assets/theme.css']);
@@ -223,7 +299,7 @@ test('read-only sessions fall back when no candidate declares read-only', async 
   let attempts = 0;
   respond = async () => Response.json(responses[attempts++]);
   expect(await loadRemoteOrEmbedded([source, backup], fallback, { readOnly: true, importModule })).toBe(embedded);
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(manifestRequests()).toBe(2);
   expect(importModule).not.toHaveBeenCalled();
   expect(links).toHaveLength(0);
   expect(fallback).toHaveBeenCalledTimes(1);
@@ -236,7 +312,7 @@ test('a shared deadline stops pending probes before starting another source', as
   expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
   late.resolve(Response.json(manifest));
   await Bun.sleep(310);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(manifestRequests()).toBe(1);
   expect(importModule).not.toHaveBeenCalled();
   expect(fallback).toHaveBeenCalledTimes(1);
 });

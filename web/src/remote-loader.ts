@@ -46,6 +46,33 @@ async function fetchManifest(source: string, signal: AbortSignal, readOnly: bool
   return { entry, styles };
 }
 
+function isLongTermCacheable(headers: Headers): boolean {
+  const directives = (headers.get('cache-control') ?? '').split(',').map(d => d.trim().toLowerCase());
+  if (directives.some(d => d === 'no-store' || d === 'no-cache')) return false;
+  return directives.some(d => {
+    if (d === 'immutable') return true;
+    const match = /^max-age\s*=\s*"?(\d+)"?$/.exec(d);
+    return match !== null && Number(match[1]) > 0;
+  });
+}
+
+// Prewarm through an abortable fetch; blob URLs would break relative chunk imports, so
+// import the real URL and rely on this HTTP cache entry. Skip unless long-term cacheable
+// to avoid downloading the entry twice.
+async function prewarmEntry(entry: string, signal: AbortSignal): Promise<void> {
+  const response = await globalThis.fetch(entry, { signal, mode: 'cors' });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Web entry HTTP ${response.status}`);
+  }
+  if (!isLongTermCacheable(response.headers)) {
+    await response.body?.cancel();
+    return;
+  }
+  await response.arrayBuffer();
+  signal.throwIfAborted();
+}
+
 // Keep the fallback lazy. Importing the embedded module also loads its styles.
 export async function loadRemoteOrEmbedded(
   sources: string[],
@@ -91,7 +118,12 @@ export async function loadRemoteOrEmbedded(
         links.push(link);
       }
       try {
-        const [editor] = await Promise.all([importModule(entry), ...links.map(loadStyle)]);
+        const loadEntry = async () => {
+          await prewarmEntry(entry, signal);
+          signal.throwIfAborted();
+          return importModule(entry);
+        };
+        const [editor] = await Promise.all([loadEntry(), ...links.map(loadStyle)]);
         if (typeof editor?.startEditor !== 'function') throw new Error('Missing startEditor export');
         return editor;
       } catch (error) {
@@ -102,7 +134,8 @@ export async function loadRemoteOrEmbedded(
     throw new Error('No compatible Web source available');
   }
 
-  // Dynamic import cannot be cancelled. Only the winning result may activate styles.
+  // Prewarming makes the entry download abortable; only the cached import cannot be cancelled.
+  // Only the winning result may activate styles.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Remote editor timed out')), timeoutMs);
