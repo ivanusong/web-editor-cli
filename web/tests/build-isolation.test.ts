@@ -1,32 +1,15 @@
 import { expect, test } from 'bun:test';
-import { build, type Plugin, type UserConfig } from 'vite';
+import { build, type UserConfig } from 'vite';
 import embedded from '../vite.config.ts';
 import full from '../vite.web.config.ts';
 import { READ_ONLY_CAPABILITY, WEB_PROTOCOL } from '../src/web-protocol.ts';
 
-// Exercise the real entry graphs without shipping a test format or writing either dist.
-const heavy = 'virtual:wedit-heavy-preview';
-const fixture: Plugin = {
-  name: 'test-extension',
-  enforce: 'pre',
-  resolveId(id) {
-    if (id === heavy) return id;
-  },
-  load(id) {
-    if (id === heavy) return 'export function mount() { console.log("heavy-preview-marker") }';
-    if (id.endsWith('/src/extensions/index.ts')) {
-      return `export const extensions = [{
-        id: 'test-preview', matches: file => file.mime === 'application/x-test',
-        load: () => import('${heavy}').then(module => module.mount)
-      }]`;
-    }
-  },
-};
+// Matches both flat node_modules and bun's .bun/<pkg>/node_modules layout.
+const parserModule = /(?:^|[\\/])node_modules[\\/](?:\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?(?:docx-preview|jszip)[\\/]/;
 
 async function bundle(config: UserConfig) {
   const result = await build({
     ...config, configFile: false, logLevel: 'silent',
-    plugins: [fixture, ...(config.plugins ?? [])],
     build: { ...config.build, write: false },
   });
   const output = Array.isArray(result) ? result[0] : result;
@@ -34,14 +17,20 @@ async function bundle(config: UserConfig) {
   return output.output;
 }
 
+type BuildFiles = Awaited<ReturnType<typeof bundle>>;
+
+function parserModules(chunk: Extract<BuildFiles[number], { type: 'chunk' }>) {
+  return Object.keys(chunk.modules).filter(id => parserModule.test(id));
+}
+
 test('both CLI startup pages exclude all Web-only modules', async () => {
   const files = await bundle(embedded);
   expect(files.map(f => f.fileName)).toEqual(expect.arrayContaining(['index.html', 'remote.html']));
   const modules = files.flatMap(f => f.type === 'chunk' ? Object.keys(f.modules) : []);
-  expect(modules.filter(id => id.includes('/src/extensions/') || id.includes(heavy))).toEqual([]);
+  expect(modules.filter(id => id.includes('/src/extensions/') || parserModule.test(id))).toEqual([]);
 }, 30_000);
 
-test('full Web manifest starts the editor without importing the heavy renderer', async () => {
+test('full Web manifest starts the editor without statically importing docx-preview or jszip', async () => {
   const files = await bundle(full);
   const manifest = files.find(f => f.fileName === 'manifest.json');
   if (manifest?.type !== 'asset') throw new Error('Missing Web manifest');
@@ -54,18 +43,35 @@ test('full Web manifest starts the editor without importing the heavy renderer',
   const chunks = files.filter(f => f.type === 'chunk');
   const main = chunks.find(c => './' + c.fileName === entry)!;
   expect(main.exports).toContain('startEditor');
-  const renderer = chunks.filter(c => c.code.includes('heavy-preview-marker'));
-  expect(renderer).toHaveLength(1);
-  expect(renderer[0].isDynamicEntry).toBe(true);
 
   // Follow every static dependency, including shared chunks.
-  const initial = new Set([main.fileName]);
-  const lazy = new Set<string>();
-  for (const name of initial) {
+  const initial = new Set<string>();
+  const visitStatic = (name: string) => {
+    if (initial.has(name)) return;
+    initial.add(name);
     const chunk = chunks.find(c => c.fileName === name)!;
-    chunk.imports.forEach(path => initial.add(path));
-    chunk.dynamicImports.forEach(path => lazy.add(path));
+    chunk.imports.forEach(visitStatic);
+  };
+  visitStatic(main.fileName);
+  const initialChunks = [...initial].map(name => chunks.find(c => c.fileName === name)!);
+  expect(initialChunks.flatMap(parserModules)).toEqual([]);
+
+  // The real extension entry dynamically imports docx.ts, which imports docx-preview -> jszip.
+  const dynamic = new Set<string>();
+  const queue = initialChunks.flatMap(chunk => chunk.dynamicImports);
+  while (queue.length) {
+    const name = queue.pop()!;
+    if (dynamic.has(name)) continue;
+    dynamic.add(name);
+    const chunk = chunks.find(c => c.fileName === name)!;
+    queue.push(...chunk.imports, ...chunk.dynamicImports);
   }
-  expect(initial.has(renderer[0].fileName)).toBe(false);
-  expect(lazy.has(renderer[0].fileName)).toBe(true);
+  const dynamicChunks = [...dynamic].map(name => chunks.find(c => c.fileName === name)!);
+  const dynamicParsers = dynamicChunks.flatMap(parserModules);
+  expect(dynamicParsers.some(id => id.includes('docx-preview'))).toBe(true);
+  expect(dynamicParsers.some(id => id.includes('jszip'))).toBe(true);
+
+  const parserChunks = chunks.filter(chunk => chunk.modules && parserModules(chunk).length > 0);
+  expect(parserChunks.length).toBeGreaterThan(0);
+  for (const chunk of parserChunks) expect(dynamic.has(chunk.fileName)).toBe(true);
 }, 30_000);

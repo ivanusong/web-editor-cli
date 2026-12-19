@@ -109,7 +109,15 @@ CLI 启动、文件接口、WebSocket 和文件监听共用[文件快照](../src
 
 - 内置版从本地页和远程启动页构建。两者的离线入口都只引用共享编辑器，不导入 `src/extensions/`。[内置类型检查](../web/tsconfig.embedded.json) 也只从这两个入口及其依赖开始。CLI 仍只嵌入 `web/dist/`。
 - [完整版入口](../web/src/extensions/entry.ts) 保留无参 `startEditor()`，被启动页选中后才把[扩展列表](../web/src/extensions/index.ts)传给共享编辑器。内置预览器优先，未命中时按扩展声明顺序匹配。文件更新后沿用同一列表。
-- 扩展列表目前为空。新增只读格式时，只在列表里静态引用轻量匹配逻辑，使用 `load: () => import('./格式模块.ts').then(m => m.mount)`。解析库和专用样式放进该模块，避免进入首屏。两版共用依赖安装环境，隔离范围是构建产物和入口依赖。完整版按下面的命令独立构建，CLI 发布流程不变。
+- 新增只读格式时，只在列表里静态引用轻量匹配逻辑，使用 `load: () => import('./格式模块.ts').then(m => m.mount)`。解析库和专用样式放进该模块，避免进入首屏。两版共用依赖安装环境，隔离范围是构建产物和入口依赖。完整版按下面的命令独立构建，CLI 发布流程不变。
+
+## DOCX 只读预览（5.3）
+
+完整版通过[扩展列表](../web/src/extensions/index.ts)匹配 Word 的 DOCX MIME，或以 `.docx` 结尾且探测为 ZIP、通用二进制的文件。打开后才加载 [docx-preview 和 JSZip](../web/src/extensions/docx.ts)，浏览器从当前直连或 Relay 会话读取原文件。CLI、Relay 和清单协议均无需调整。内置版仍提供原文件下载。
+
+- 正文、标题、列表、表格、内嵌图片和分页由浏览器解析，在沙盒 iframe 中展示。禁用外部链接跳转及嵌入 HTML 的 altChunk。实际排版受字体和解析库影响，分页不保证与 Word 完全一致。
+- DOCX 需要整包读取，原文件超过 100 MiB 时仅下载。该限制不约束解压后大小，复杂文档仍可能占用较多内存。切换文件会取消请求并忽略过期解析结果。损坏、加密或无法解析时保留下载入口。旧版 `.doc` 不在本次支持范围。
+- 已用 LibreOffice 生成的两页样本在 DOM 环境验证独立构建产物，核对文字、表格、内嵌图片及分页。现有 CLI 返回 `application/zip`，直连和本机 Relay 的原文件与下载响应均与样本一致。未做浏览器视觉验收。
 
 ## 构建前端
 
@@ -121,7 +129,7 @@ bun run build      # dist/，随 CLI 内嵌
 bun run build:web  # dist-web/，独立静态资源包
 ```
 
-目前两版提供相同的编辑功能。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
+两版共用基础编辑能力，完整版额外提供 DOCX 预览。独立包由 CLI 启动页加载，不包含 `index.html`。将 `dist-web/` 的内容按原目录结构部署到静态站点，先上传带哈希的资源，再更新 `manifest.json`。默认启动仍只使用内置资源。
 
 清单的 `version` 取自 [web/package.json](../web/package.json)，`protocol` 为文件接口版本（当前为 1）。`entry` 和 `styles` 均相对于清单地址解析。入口是 ES 模块，加载样式后由启动页显式调用 `startEditor()`。
 

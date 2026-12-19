@@ -156,6 +156,8 @@ It deploys `relay-worker/` with Wrangler and creates a random `RELAY_TOKEN`, the
 
 ## Self-hosted Web editor
 
+The full Web build adds read-only DOCX preview. It loads the Word renderer on demand and parses the file in the browser. Layout and pagination can differ from Word. The embedded editor and DOCX files over 100 MiB offer download only.
+
 The CLI uses its embedded editor by default. To host the frontend separately, run `bun run build:web` in `web/` and serve the contents of `dist-web/` with CORS enabled. Only use a trusted source. Its scripts can read the current file.
 
 ```bash

@@ -26,7 +26,7 @@ const pdf: MountPreview = ({ file, show, fallback }) => {
     return;
   }
   const frame = document.createElement('iframe');
-  frame.className = 'wedit-pdf-frame';
+  frame.className = 'wedit-document-frame';
   frame.title = file.filename;
   frame.src = rawUrl(file);
   show(frame);

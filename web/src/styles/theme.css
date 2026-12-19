@@ -1326,27 +1326,27 @@ a.wedit-btn {
   border-radius: var(--radius-md);
 }
 
-.wedit-pdf-frame {
+.wedit-document-frame {
   flex: 1;
   min-height: 0;
   width: 100%;
   border: 0;
 }
 
-.wedit-message-state:has(.wedit-image-frame, .wedit-pdf-frame) {
+.wedit-message-state:has(.wedit-image-frame, .wedit-document-frame) {
   height: calc(100dvh - var(--header-height) - env(safe-area-inset-top, 0px));
   padding: var(--space-4);
   padding-bottom: max(var(--space-4), env(safe-area-inset-bottom, 0px));
 }
 
-/* Pin the shell so full-height viewers (image/PDF) fit the viewport exactly,
+/* Pin the shell so full-height viewers (images and documents) fit the viewport exactly,
    mirroring the source-editor mode; otherwise flex-grow lets the preview overflow. */
-.wedit-shell:has(.wedit-image-frame, .wedit-pdf-frame) {
+.wedit-shell:has(.wedit-image-frame, .wedit-document-frame) {
   height: 100vh;
   height: 100dvh;
 }
 
-.wedit-main:has(.wedit-image-frame, .wedit-pdf-frame) {
+.wedit-main:has(.wedit-image-frame, .wedit-document-frame) {
   min-height: 0;
 }
 
@@ -1372,7 +1372,7 @@ a.wedit-btn {
 }
 
 /* Shared bottom bar for every inline preview: meta left, actions right in
-   full-height viewers (image/PDF), centered under content-sized previews. */
+   full-height viewers (images and documents), centered under content-sized previews. */
 .wedit-viewer-footer {
   display: flex;
   flex: none;
@@ -1383,7 +1383,7 @@ a.wedit-btn {
   width: min(100%, 48rem);
 }
 
-.wedit-message-state:has(.wedit-image-frame, .wedit-pdf-frame) .wedit-viewer-footer {
+.wedit-message-state:has(.wedit-image-frame, .wedit-document-frame) .wedit-viewer-footer {
   width: 100%;
   justify-content: space-between;
 }
