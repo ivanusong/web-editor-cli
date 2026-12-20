@@ -33,6 +33,8 @@ bun run build
 
 输出在 `web/dist/`，由 Rust 构建脚本压缩并编译进 CLI。CLI 本地页面和 Relay 使用同一份资源，不再有 `dist-web/`、独立清单、远程入口或资源竞速配置。
 
+`build.rs` 发现已有 `web/dist/index.html` 时直接复用，不会重建前端；修改 web 源码后需先 `bun run build` 再 `cargo build`。产物缺失时 `build.rs` 会自动执行前端构建；CI 与发布流程设置 `WEDIT_SKIP_WEB_BUILD=1` 跳过该兜底，此时缺少产物直接报错。
+
 `build.rs` 会为可压缩资源生成 gzip 副本。Relay 根据浏览器的 `Accept-Encoding` 返回 gzip 或原始内容。带哈希的 `assets/*` 使用 `max-age=31536000, immutable`，`index.html` 使用 `no-cache`。
 
 ## 内置预览
