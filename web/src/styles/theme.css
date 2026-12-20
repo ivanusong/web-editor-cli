@@ -662,14 +662,18 @@ a.wedit-btn {
   color: var(--accent-blue);
 }
 
-.wedit-draft-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; transition: transform 180ms ease, gap 180ms ease; }
-.wedit-draft-dot { width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: var(--banner-text); transition: opacity 180ms ease, transform 180ms ease; }
-.wedit-draft-save-label, .wedit-draft-save-icon { display: none; }
+.wedit-draft-state { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 400; }
+/* 图标槽与已保存态的 18px svg 同宽同间距，圆点居中，两态文字起点才一致 */
+.wedit-draft-icon { position: relative; width: 18px; height: 18px; flex: 0 0 18px; display: inline-flex; align-items: center; justify-content: center; }
+.wedit-draft-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--banner-text); transition: opacity 180ms ease, transform 180ms ease; }
+.wedit-draft-save-icon { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.8); transition: opacity 180ms ease, transform 180ms ease; }
 .wedit-draft-save-icon svg { width: 15px; height: 15px; }
+.wedit-draft-save-label { display: none; }
 .wedit-status[data-state='dirty']:hover { height: var(--control-regular); padding: 0 6px; border-radius: var(--radius-control); background: var(--bg-hover); color: var(--text-primary); }
-.wedit-status[data-state='dirty']:hover .wedit-draft-state { transform: translateX(-1px); }
-.wedit-status[data-state='dirty']:hover .wedit-draft-dot, .wedit-status[data-state='dirty']:hover .wedit-draft-label { opacity: 0; transform: scale(.8); width: 0; overflow: hidden; }
-.wedit-status[data-state='dirty']:hover .wedit-draft-save-label, .wedit-status[data-state='dirty']:hover .wedit-draft-save-icon { display: inline-flex; align-items: center; }
+.wedit-status[data-state='dirty']:hover .wedit-draft-dot { opacity: 0; transform: scale(.8); }
+.wedit-status[data-state='dirty']:hover .wedit-draft-save-icon { opacity: 1; transform: none; }
+.wedit-status[data-state='dirty']:hover .wedit-draft-label { display: none; }
+.wedit-status[data-state='dirty']:hover .wedit-draft-save-label { display: inline; }
 
 .wedit-topbar .wedit-status[data-state='error'] {
   color: var(--status-error);
