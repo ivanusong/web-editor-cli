@@ -56,6 +56,7 @@ const SAVE_ICONS = {
   saving: icon('M21 12a9 9 0 1 1-9-9'),
   error: icon('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 8v5 M12 16h.01'),
 };
+const STORAGE_ICON = '<svg class="wedit-storage-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5.2 9 2.7l6 2.5v7.6l-6 2.5-6-2.5Z M3 5.2l6 2.5 6-2.5 M9 7.7v7.6"/></svg>';
 
 function toggleButton(id: string, label: string, icon: string) {
   return `<button type="button" class="wedit-btn wedit-toggle-btn" id="wedit-${id}-btn" hidden
@@ -76,7 +77,6 @@ function buildShell(root: HTMLElement) {
           <span class="wedit-status" id="wedit-status" role="status" hidden></span>
           <button type="button" class="wedit-btn" id="wedit-save-btn"
             aria-keyshortcuts="Control+s Meta+s" hidden></button>
-          <span class="wedit-unsaved-dot" id="wedit-unsaved-dot" title="${text.unsaved}" aria-label="${text.unsaved}" hidden></span>
         </div>
         <div class="wedit-topbar-right">
           <button type="button" class="wedit-btn wedit-btn-icon" id="wedit-undo-btn" hidden disabled
@@ -185,7 +185,6 @@ function buildShell(root: HTMLElement) {
     exitSaveBtn: root.querySelector<HTMLButtonElement>('#wedit-exit-save-btn')!,
     status: root.querySelector<HTMLSpanElement>('#wedit-status')!,
     readBtn: root.querySelector<HTMLButtonElement>('#wedit-read-btn')!,
-    unsavedDot: root.querySelector<HTMLSpanElement>('#wedit-unsaved-dot')!,
     saveBtn: root.querySelector<HTMLButtonElement>('#wedit-save-btn')!,
     bannerEl: root.querySelector<HTMLDivElement>('#wedit-conflict-banner')!,
     reloadBtn: root.querySelector<HTMLButtonElement>('#wedit-reload-btn')!,
@@ -476,11 +475,18 @@ async function bootstrap(): Promise<void> {
       updateExitButton();
       return;
     }
-    ui.status.hidden = !!pendingExternal || next === 'dirty';
-    ui.unsavedDot.hidden = !!pendingExternal || next !== 'dirty';
+    ui.status.hidden = !!pendingExternal;
     ui.status.dataset.state = next;
-    ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
-    ui.saveBtn.hidden = !!pendingExternal || (next !== 'dirty' && next !== 'error');
+    if (next === 'dirty') {
+      ui.status.innerHTML = `<span class="wedit-draft-state"><span class="wedit-draft-dot"></span><span class="wedit-draft-label">草稿</span>${STORAGE_ICON}</span>`;
+      ui.status.title = '未保存修改';
+    } else {
+      ui.status.innerHTML = next === 'saved'
+        ? SAVE_ICONS.saved
+        : SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
+      ui.status.title = text[next];
+    }
+    ui.saveBtn.hidden = !!pendingExternal;
     ui.saveBtn.dataset.state = next;
     const action = next === 'error' ? text.retry : text.dirty;
     ui.saveBtn.title = `${action} (Ctrl+S / Cmd+S)`;

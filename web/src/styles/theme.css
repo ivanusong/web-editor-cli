@@ -547,12 +547,6 @@ body {
   border-radius: var(--radius-control);
 }
 
-.wedit-topbar #wedit-save-btn[data-state='dirty'] {
-  border: 1px solid var(--banner-border);
-  background: var(--banner-bg);
-  color: var(--banner-text);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--banner-border) 35%, transparent);
-}
 
 .wedit-btn[hidden],
 .wedit-status[hidden] {
@@ -658,14 +652,15 @@ a.wedit-btn {
   color: var(--accent-blue);
 }
 
-.wedit-unsaved-dot {
-  width: 7px;
-  height: 7px;
-  margin-left: -2px;
-  flex: 0 0 7px;
-  border-radius: 50%;
-  background: var(--banner-text);
-}
+.wedit-draft-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; transition: transform 180ms ease; }
+.wedit-draft-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; transition: opacity 180ms ease, transform 180ms ease; }
+.wedit-storage-icon { width: 15px; height: 15px; opacity: 0; transform: scale(.7); transition: opacity 180ms ease, transform 180ms ease; }
+.wedit-storage-icon path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.wedit-status[data-state='dirty']:hover .wedit-draft-state { transform: translateX(-3px); }
+.wedit-status[data-state='dirty']:hover .wedit-draft-label { font-size: 0; }
+.wedit-status[data-state='dirty']:hover .wedit-draft-label::after { content: '保存'; font-size: var(--ui-12); }
+.wedit-status[data-state='dirty']:hover .wedit-draft-dot { opacity: 0; transform: scale(.4); }
+.wedit-status[data-state='dirty']:hover .wedit-storage-icon { opacity: 1; transform: scale(1); margin-left: -15px; }
 
 .wedit-topbar .wedit-status[data-state='error'] {
   color: var(--status-error);
