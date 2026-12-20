@@ -60,6 +60,22 @@ async fn next_frame(ws: &mut WebSocketStream<TcpStream>) -> Frame {
     Frame::decode(msg.into_data()).unwrap()
 }
 
+async fn open_tunnel(
+    port: u16,
+    resume: Option<String>,
+) -> (WebSocketStream<TcpStream>, String, String) {
+    let mut ws = websocket(port, "/_tunnel", Some(("authorization", "Bearer test")))
+        .await
+        .unwrap();
+    ws.send(WsMessage::Binary(Frame::Hello { resume }.encode().unwrap()))
+        .await
+        .unwrap();
+    let Frame::Ready { id, resume } = next_frame(&mut ws).await else {
+        panic!("expected Ready");
+    };
+    (ws, id, resume)
+}
+
 async fn check_live_takeover(port: u16, local_html: Option<&str>) {
     let connect = |resume| async move {
         let mut ws = websocket(port, "/_tunnel", Some(("authorization", "Bearer test")))
@@ -547,6 +563,68 @@ async fn exercise_relay() {
     if let Some(relay) = relay.as_mut() {
         relay.kill().await.ok();
     }
+}
+
+#[tokio::test]
+async fn ttl_expires_tunnel_and_rejects_resume() {
+    let (_relay, addr) = spawn_relay(&["--ttl", "1"]).await;
+    let port = addr.port();
+    let (mut ws, id, resume) = open_tunnel(port, None).await;
+
+    let code = tokio::time::timeout(Duration::from_secs(4), closed(&mut ws))
+        .await
+        .expect("tunnel did not expire in time");
+    assert_eq!(
+        code, None,
+        "expired tunnel should be dropped without a close frame"
+    );
+
+    let (status, _, _) = http(port, "GET", &format!("/{id}/"), &[], vec![]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The route is removed on expiry, so the old token follows the normal rejection path.
+    let mut retry = websocket(port, "/_tunnel", Some(("authorization", "Bearer test")))
+        .await
+        .unwrap();
+    retry
+        .send(WsMessage::Binary(
+            Frame::Hello {
+                resume: Some(resume),
+            }
+            .encode()
+            .unwrap(),
+        ))
+        .await
+        .unwrap();
+    let msg = tokio::time::timeout(Duration::from_secs(2), retry.next())
+        .await
+        .expect("resume of expired tunnel was not rejected");
+    assert!(
+        !matches!(msg, Some(Ok(WsMessage::Binary(raw))) if matches!(Frame::decode(raw.clone()), Ok(Frame::Ready { .. }))),
+        "expired tunnel resumed"
+    );
+}
+
+#[tokio::test]
+async fn ttl_resume_does_not_extend_deadline() {
+    let (_relay, addr) = spawn_relay(&["--ttl", "2"]).await;
+    let port = addr.port();
+    let start = Instant::now();
+    let (mut old, id, resume) = open_tunnel(port, None).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let (mut new, resumed_id, _) = open_tunnel(port, Some(resume)).await;
+    assert_eq!(id, resumed_id);
+    assert!(matches!(next_frame(&mut old).await, Frame::Goodbye));
+
+    tokio::time::timeout(Duration::from_secs(3), closed(&mut new))
+        .await
+        .expect("resumed tunnel did not expire");
+    let elapsed = start.elapsed();
+    // An extended deadline would fire around 3.2s.
+    assert!(
+        elapsed >= Duration::from_millis(1700) && elapsed < Duration::from_secs(3),
+        "unexpected expiry time: {elapsed:?}"
+    );
 }
 
 #[tokio::test]
