@@ -16,7 +16,7 @@ https://github.com/user-attachments/assets/1611ecfa-fe2d-4d78-bb94-1bef85ca1dc0
 
 随后，以 T3 Code、Hermes、Orca 为代表的远程优先的 ADE 开发工具，除了不再内置编辑器，更是纷纷在内置终端里增加了远程端口转发能力，使得本地浏览器可以轻松访问远程机器的端口，这些工具可能部署在家里、办公室、AWS 等云端。而总有一些轻量编辑场景又需要我们亲自完成，利用 wedit，随时随地都允许你开启一个完整的编辑器，只需要你有一个浏览器。
 
-wedit 为这些场景做了网络上的优化，以及通过简单的部署配置（[比如一键到 cloudflare worker](./docs/deploy-cloudflare.md)），就能完成 NAT 后的设备也能通过中转服务被访问。
+wedit 为这些场景做了网络上的优化，NAT 后的设备也能通过自建中继服务被任意网络访问。
 
 ### 产品架构图
 
@@ -26,7 +26,7 @@ wedit 运行在文件所在的机器上，你在手边设备的浏览器里打�
 
 - **本机及支持自动端口转发的 Rex / T3 Code 等工具直连**：自动调用浏览器打开编辑（体验最好，最接近本机 GUI 体感）
 - **局域网 / VPN / Tailscale 通过 SSH**：点击生成的 URL 链接编辑
-- **公网分享链接 / NAT 后的设备**：wedit 主动出站连接中继（自建或一键部署到 Cloudflare Worker），生成任意网络可访问的临时链接编辑
+- **公网分享链接 / NAT 后的设备**：wedit 主动出站连接自建中继，生成任意网络可访问的临时链接编辑
 
 ## 功能介绍
 
@@ -131,15 +131,9 @@ wedit draft.md --host 127.0.0.1       # 仅限本机访问
 wedit relay --listen 127.0.0.1:4201 --token "$TOKEN"
 ```
 
-Docker 镜像入口是 `wedit`，默认运行 `relay --listen 0.0.0.0:4201`。传入参数会替换默认命令，设置令牌时请写全子命令和监听地址。构建参数 `WEDIT_VERSION` 可选。
+公开体验实例可省略令牌并加 `--ttl 3600`，每条隧道 1 小时后自动断开。
 
-```bash
-docker build --build-arg WEDIT_VERSION="$(git describe --tags --always)" -t wedit .
-docker run --rm wedit --version
-docker run -d --name wedit-relay -p 127.0.0.1:4201:4201 wedit relay --listen 0.0.0.0:4201 --token "$TOKEN"
-```
-
-`wedit relay` 直接响应 `/<id>/assets/...` 下命中内嵌资源且不带正文的 `GET` 和 `HEAD` 请求。未命中的资源、`index.html` 和用户附件仍经隧道转发。Cloudflare Workers 中继仍转发全部静态资源。
+`wedit relay` 直接响应 `/<id>/assets/...` 下命中内嵌资源且不带正文的 `GET` 和 `HEAD` 请求。未命中的资源、`index.html` 和用户附件仍经隧道转发。
 
 在客户端配置文件末尾按优先级添加 `[[relays]]`。单个中继只需第一组，`token` 可省略。
 
@@ -165,14 +159,6 @@ token = "token-b"
 分享时默认仅监听本机回环地址，跳过自动 Tailscale、LAN 和 Rex 转发。可用 `--host` 覆盖。握手成功后 `ready.url` 和 `relay_url` 包含完整分享链接，`local_url` 仍可本地使用。短暂断网会尝试恢复原链接，中继重启后需要重新分享。
 
 中继只在内存中转发，但可以看到文件内容和鉴权头。不同路径共享同一个浏览器源，仅允许可信客户端注册隧道。省略服务端令牌时，任何能连接中继的人都可注册。
-
-也可以一条命令部署现成的 Cloudflare Workers 中继（需要 Cloudflare 账号，免费套餐对个人使用足够）：
-
-```bash
-scripts/deploy-relay.sh
-```
-
-脚本会用 Wrangler 部署 `relay-worker/`，自动生成随机 `RELAY_TOKEN` 并打印可直接粘贴进 `config.toml` 的 `[[relays]]` 配置；重复执行会复用已有令牌。`--public` 部署无令牌的开放注册实例（每条隧道 1 小时后自动断开，可用 `--ttl <秒>` 调整），`--rotate` 强制换新令牌，`--name <worker名>` 可自定义 Worker 名称，`--domain <主机名>` 可绑定同一账号下已托管的 Custom Domain。详细步骤见 [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md)。
 
 ### ⚙️ 配置文件
 
