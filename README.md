@@ -111,15 +111,9 @@ Install `wedit` on a trusted server and run its built-in relay subcommand. Rever
 wedit relay --listen 127.0.0.1:4201 --token "$TOKEN"
 ```
 
-From the repo root, build the Docker image with the optional `WEDIT_VERSION` argument. The container runs `wedit` with default arguments `relay --listen 0.0.0.0:4201`. Custom arguments replace these defaults, so include the subcommand and listen address when setting a token.
+For a public trial instance, omit the token and pass `--ttl 3600` to expire each tunnel after 1 hour.
 
-```bash
-docker build --build-arg WEDIT_VERSION="$(git describe --tags --always)" -t wedit .
-docker run --rm wedit --version
-docker run -d --name wedit-relay -p 127.0.0.1:4201:4201 wedit relay --listen 0.0.0.0:4201 --token "$TOKEN"
-```
-
-`wedit relay` serves bodyless `GET` and `HEAD` requests for matching embedded files under `/<id>/assets/...` directly. Missing assets, `index.html` and user attachments still go through the tunnel. The Cloudflare Workers relay forwards all static assets.
+`wedit relay` serves bodyless `GET` and `HEAD` requests for matching embedded files under `/<id>/assets/...` directly. Missing assets, `index.html` and user attachments still go through the tunnel.
 
 Append `[[relays]]` entries in priority order at the end of the client config. For one relay, use just the first entry. Each `token` is optional.
 
@@ -145,14 +139,6 @@ If all custom relays fail, wedit exits. To retry through the official relay (whi
 Sharing binds to loopback unless you pass `--host` and skips automatic Tailscale, LAN and Rex forwarding. After the handshake, `ready.url` and `relay_url` carry the full link. Keep using `local_url` locally. The client attempts to resume the same link after brief outages. Restarting the relay invalidates links.
 
 The in-memory relay can see content and authentication headers. Paths share a browser origin, so only allow trusted tunnel clients. Omitting the server token lets anyone with network access register a tunnel.
-
-To skip running a server, deploy the bundled Cloudflare Workers relay with one command (Cloudflare account required; the free plan is enough for personal use):
-
-```bash
-scripts/deploy-relay.sh
-```
-
-It deploys `relay-worker/` with Wrangler and creates a random `RELAY_TOKEN`, then prints a `[[relays]]` entry for `config.toml`; reruns keep the existing token. Use `--public` for an open instance without a token (each tunnel expires after 1 hour; `--ttl <seconds>` overrides), `--rotate` to replace the token, `--name <worker>` to choose the Worker name, or `--domain <host>` to bind a custom domain hosted in the same Cloudflare account. See [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) for the full guide.
 
 ## Web 与 Relay
 
