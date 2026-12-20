@@ -666,15 +666,14 @@ a.wedit-btn {
   color: var(--accent-blue);
 }
 
-.wedit-draft-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; transition: transform 180ms ease; }
-.wedit-draft-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; transition: opacity 180ms ease, transform 180ms ease; }
-.wedit-storage-icon { width: 15px; height: 15px; opacity: 0; transform: scale(.7); transition: opacity 180ms ease, transform 180ms ease; }
-.wedit-storage-icon path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.wedit-status[data-state='dirty']:hover .wedit-draft-state { transform: translateX(-3px); }
-.wedit-status[data-state='dirty']:hover .wedit-draft-label { font-size: 0; }
-.wedit-status[data-state='dirty']:hover .wedit-draft-label::after { content: '保存'; font-size: var(--ui-12); }
-.wedit-status[data-state='dirty']:hover .wedit-draft-dot { opacity: 0; transform: scale(.4); }
-.wedit-status[data-state='dirty']:hover .wedit-storage-icon { opacity: 1; transform: scale(1); margin-left: -15px; }
+.wedit-draft-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; transition: transform 180ms ease; }
+.wedit-draft-dot { width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: var(--status-readonly-border); }
+.wedit-draft-save-label, .wedit-draft-save-icon { display: none; }
+.wedit-draft-save-icon svg { width: 15px; height: 15px; }
+.wedit-status[data-state='dirty']:hover { border-color: var(--status-saved); background: color-mix(in srgb, var(--status-saved) 12%, var(--status-readonly-bg)); color: var(--status-saved); }
+.wedit-status[data-state='dirty']:hover .wedit-draft-state { transform: translateX(-1px); }
+.wedit-status[data-state='dirty']:hover .wedit-draft-dot, .wedit-status[data-state='dirty']:hover .wedit-draft-label { display: none; }
+.wedit-status[data-state='dirty']:hover .wedit-draft-save-label, .wedit-status[data-state='dirty']:hover .wedit-draft-save-icon { display: inline-flex; align-items: center; }
 
 .wedit-topbar .wedit-status[data-state='error'] {
   color: var(--status-error);

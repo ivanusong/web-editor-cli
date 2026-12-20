@@ -56,7 +56,6 @@ const SAVE_ICONS = {
   saving: icon('M21 12a9 9 0 1 1-9-9'),
   error: icon('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 8v5 M12 16h.01'),
 };
-const STORAGE_ICON = '<svg class="wedit-storage-icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5.2 9 2.7l6 2.5v7.6l-6 2.5-6-2.5Z M3 5.2l6 2.5 6-2.5 M9 7.7v7.6"/></svg>';
 
 function toggleButton(id: string, label: string, icon: string) {
   return `<button type="button" class="wedit-btn wedit-toggle-btn" id="wedit-${id}-btn" hidden
@@ -473,7 +472,7 @@ async function bootstrap(): Promise<void> {
     ui.status.hidden = !!pendingExternal;
     ui.status.dataset.state = next;
     if (next === 'dirty') {
-      ui.status.innerHTML = `<span class="wedit-draft-state"><span class="wedit-draft-dot"></span><span class="wedit-draft-label">草稿</span>${STORAGE_ICON}</span>`;
+      ui.status.innerHTML = `<span class="wedit-draft-state"><span class="wedit-draft-dot"></span><span class="wedit-draft-label">草稿</span><span class="wedit-draft-save-label">保存</span><span class="wedit-draft-save-icon">${SAVE_ICONS.dirty}</span></span>`;
       ui.status.title = '未保存修改';
       ui.status.setAttribute('aria-label', '草稿，点击保存');
     } else {
