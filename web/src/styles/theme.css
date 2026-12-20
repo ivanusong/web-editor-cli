@@ -1210,6 +1210,15 @@ a.wedit-btn {
   line-height: 1.55;
 }
 
+/* 懒加载占位符必须与 CodeMirror 实例占据完全相同的盒：上游默认 pre-wrap 换行，
+   而 CM 不换行，块在视口上方初始化/销毁时高度差会直接位移整页内容
+   （contenteditable 内无有效滚动锚点）。详见 docs/mobile-scroll-jump.md。 */
+.wedit-editor-host .milkdown .milkdown-code-block .milkdown-code-block-placeholder {
+  white-space: pre;
+  word-break: normal;
+  overflow-x: auto;
+}
+
 /* WYSIWYG blockquote refinement */
 .wedit-editor-host .milkdown .ProseMirror blockquote {
   padding-left: 16px;
