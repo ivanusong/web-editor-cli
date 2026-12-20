@@ -52,11 +52,10 @@ struct PostCursorRequest {
 
 #[derive(Clone)]
 pub struct AppState {
-    /// Binary or oversized files: clearing `content` in GET /api/file and remote page mode.
+    /// Binary or oversized files: clearing `content` in GET /api/file.
     pub read_only: bool,
     /// CLI `--read-only`: keep content editable-looking for viewers but reject all writes.
     pub cli_read_only: bool,
-    pub remote_page: Option<Bytes>,
     pub access_key: String,
     pub uploads: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     pub asset_key: String,
@@ -1234,13 +1233,6 @@ async fn serve_index(
     headers: HeaderMap,
 ) -> Response {
     record_document_navigation(&state, &method, &headers);
-    if let Some(page) = state.remote_page {
-        return (
-            [(header::CACHE_CONTROL, "no-store")],
-            axum::response::Html(page),
-        )
-            .into_response();
-    }
     serve_embedded_or_404("index.html", &headers)
 }
 
@@ -1258,9 +1250,6 @@ async fn serve_static(
     };
     if target == "index.html" {
         return serve_index(State(state), method, headers).await;
-    }
-    if target == "remote.html" {
-        return StatusCode::NOT_FOUND.into_response();
     }
     serve_embedded_or_404(target, &headers)
 }
@@ -1328,7 +1317,6 @@ pub(crate) mod tests {
         let state = AppState {
             read_only: false,
             cli_read_only,
-            remote_page: None,
             uploads: Default::default(),
             access_key: "test-key".into(),
             asset_key: "test-asset".to_string(),

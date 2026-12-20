@@ -11,7 +11,6 @@ pub const DEFAULT_PORT_END: u16 = 4199;
 pub const DEFAULT_RELAY: &str = "https://relay.wedit.app";
 /// Fixed fallback used when `close_grace_ms` is unset and no ping/pong RTT sample exists yet.
 pub const DEFAULT_CLOSE_GRACE_MS: u64 = 500;
-pub const DEFAULT_WEB_TIMEOUT_MS: u32 = 5000;
 
 /// Commented starter template written when `wedit --config` creates a new config file.
 pub const CONFIG_TEMPLATE: &str = r#"# wedit configuration file
@@ -38,13 +37,6 @@ pub const CONFIG_TEMPLATE: &str = r#"# wedit configuration file
 # rex = "auto"                 # "auto" | "on" | "off"
 # auto_save = "md"             # "off" | "md" (default, both views) | "all"
 # close_grace_ms = 500         # adaptive by default; uncomment for a fixed delay in ms
-
-# Remote web editor assets (default: embedded in this binary)
-# Start manifest requests 300 ms apart. The first compatible response wins.
-# [web]
-#   timeout_ms = 5000          # total budget across all sources
-#   [[web.sources]]
-#     url = "https://cdn.example.com/wedit-web/"  # http(s) directory URL
 
 # Trusted relays for --share, in priority order. Keep these tables last.
 # The next relay starts after 300 ms or on failure. First handshake wins.
@@ -77,7 +69,6 @@ pub enum AutoSaveMode {
 #[derive(Debug, Default, Clone, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct FileConfig {
-    pub web: WebConfig,
     pub relays: Option<Vec<ShareConfig>>,
     pub tailscale: TailscaleMode,
     pub auto_save: AutoSaveMode,
@@ -94,19 +85,6 @@ pub struct FileConfig {
     pub text_align: Option<String>,
     pub custom_css: Option<String>,
     pub close_grace_ms: Option<u64>,
-}
-
-#[derive(Debug, Default, Clone, Deserialize, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct WebConfig {
-    pub timeout_ms: Option<u32>,
-    pub sources: Vec<WebSource>,
-}
-
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct WebSource {
-    pub url: String,
 }
 
 #[derive(clap::Args, Debug, Default)]
@@ -138,14 +116,6 @@ pub struct CliOverrides {
     /// Bearer token for the relay handshake
     #[arg(long)]
     pub relay_token: Option<String>,
-
-    /// Load web editor assets from this HTTP(S) directory URL
-    #[arg(long, value_name = "URL", conflicts_with = "offline")]
-    pub web: Option<String>,
-
-    /// Use the embedded editor even when a remote Web source is configured
-    #[arg(long)]
-    pub offline: bool,
 }
 
 /// Explicit outbound sharing target (only enabled by `--share` / `--relay`).
@@ -175,10 +145,6 @@ pub struct ResolvedConfig {
     /// `None` means use adaptive pagehide grace based on measured WebSocket RTT.
     pub close_grace_ms: Option<u64>,
     pub share: Option<Vec<ShareConfig>>,
-    /// An empty list selects the embedded editor.
-    pub web_sources: Vec<String>,
-    /// Timeout in milliseconds for fetching remote Web assets.
-    pub web_timeout_ms: u32,
 }
 
 pub fn default_config_path() -> Option<PathBuf> {
@@ -334,50 +300,6 @@ fn expand_tilde(raw: &str) -> PathBuf {
     PathBuf::from(raw)
 }
 
-fn web_source(raw: &str) -> Result<String, String> {
-    let invalid = || {
-        "expected a Web directory URL (http or https, no credentials, query or fragment)"
-            .to_string()
-    };
-    let uri = raw.parse::<axum::http::Uri>().map_err(|_| invalid())?;
-    let authority = uri.authority().ok_or_else(invalid)?;
-    if !matches!(uri.scheme_str(), Some("http" | "https"))
-        || authority.host().is_empty()
-        || authority.as_str().contains('@')
-        || authority.as_str() != authority.host() && matches!(authority.port_u16(), None | Some(0))
-        || raw.contains(['?', '#', '\\'])
-    {
-        return Err(invalid());
-    }
-    Ok(raw.to_owned())
-}
-
-fn resolve_web(cli: &CliOverrides, web: &WebConfig) -> Result<(Vec<String>, u32), String> {
-    let timeout_ms = web.timeout_ms.unwrap_or(DEFAULT_WEB_TIMEOUT_MS);
-    if timeout_ms == 0 || timeout_ms > i32::MAX as u32 {
-        return Err(format!(
-            "invalid `web.timeout_ms` {timeout_ms} in config (expected a positive integer <= {})",
-            i32::MAX
-        ));
-    }
-
-    if cli.offline {
-        return Ok((Vec::new(), timeout_ms));
-    }
-    if let Some(url) = cli.web.as_deref() {
-        return Ok((vec![web_source(url.trim())?], timeout_ms));
-    }
-
-    let mut sources = Vec::new();
-    for source in &web.sources {
-        let url = web_source(source.url.trim())?;
-        if !sources.contains(&url) {
-            sources.push(url);
-        }
-    }
-    Ok((sources, timeout_ms))
-}
-
 pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedConfig, String> {
     let sharing = cli.share || cli.relay.is_some();
     // Sharing never falls back to a LAN/Tailscale host from the config file.
@@ -473,8 +395,6 @@ pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedCon
         None
     };
 
-    let (web_sources, web_timeout_ms) = resolve_web(cli, &file.web)?;
-
     Ok(ResolvedConfig {
         host,
         auto_save: file.auto_save,
@@ -490,8 +410,6 @@ pub fn merge_config(cli: &CliOverrides, file: &FileConfig) -> Result<ResolvedCon
         custom_css,
         close_grace_ms,
         share,
-        web_sources,
-        web_timeout_ms,
     })
 }
 
@@ -582,8 +500,6 @@ mod tests {
                 custom_css: None,
                 close_grace_ms: None,
                 share: None,
-                web_sources: Vec::new(),
-                web_timeout_ms: DEFAULT_WEB_TIMEOUT_MS,
             }
         );
 
@@ -622,8 +538,6 @@ mod tests {
                 custom_css: Some(PathBuf::from("custom.css")),
                 close_grace_ms: Some(0),
                 share: None,
-                web_sources: Vec::new(),
-                web_timeout_ms: DEFAULT_WEB_TIMEOUT_MS,
             }
         );
 
@@ -667,8 +581,6 @@ mod tests {
                 custom_css: Some(PathBuf::from("custom.css")),
                 close_grace_ms: Some(250),
                 share: None,
-                web_sources: Vec::new(),
-                web_timeout_ms: DEFAULT_WEB_TIMEOUT_MS,
             }
         );
     }
@@ -852,82 +764,5 @@ mod tests {
         std::fs::write(&cfg_path, "port = 4321\n").unwrap();
         assert!(!ensure_config_file(&cfg_path).unwrap());
         assert_eq!(std::fs::read_to_string(&cfg_path).unwrap(), "port = 4321\n");
-    }
-
-    #[test]
-    fn web_sources_precedence_dedupe_and_offline() {
-        let resolve = |toml: &str, web: Option<&str>, offline| {
-            let file: FileConfig = toml::from_str(toml).unwrap();
-            let cli = CliOverrides {
-                web: web.map(String::from),
-                offline,
-                ..Default::default()
-            };
-            merge_config(&cli, &file).map(|cfg| (cfg.web_sources, cfg.web_timeout_ms))
-        };
-        let cdn = "https://cdn.example.com/web/";
-        let backup = "http://[::1]:8080/assets";
-        let configured = format!(
-            "[[web.sources]]\nurl = {cdn:?}\n[[web.sources]]\nurl = {backup:?}\n[[web.sources]]\nurl = {cdn:?}\n"
-        );
-        assert_eq!(
-            resolve("", None, false).unwrap(),
-            (Vec::new(), DEFAULT_WEB_TIMEOUT_MS)
-        );
-        assert_eq!(
-            resolve(&configured, None, false).unwrap(),
-            (
-                vec![cdn.to_string(), backup.to_string()],
-                DEFAULT_WEB_TIMEOUT_MS
-            )
-        );
-        assert_eq!(
-            resolve(&configured, Some(backup), false).unwrap(),
-            (vec![backup.to_string()], DEFAULT_WEB_TIMEOUT_MS)
-        );
-        assert_eq!(
-            resolve(&configured, None, true).unwrap(),
-            (Vec::new(), DEFAULT_WEB_TIMEOUT_MS)
-        );
-
-        let bad_url = "[[web.sources]]\nurl = \"file:///tmp\"\n";
-        assert_eq!(
-            resolve(bad_url, None, true).unwrap().0,
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            resolve(bad_url, Some(cdn), false).unwrap().0,
-            vec![cdn.to_string()]
-        );
-        assert!(resolve(bad_url, None, false).is_err());
-        for invalid in [
-            "file:///tmp",
-            "https:///web",
-            "https://u:p@host",
-            "https://a:bad",
-            "https://a/?q",
-            "https://a/#x",
-        ] {
-            let toml = format!("[[web.sources]]\nurl = {invalid:?}\n");
-            assert!(resolve(&toml, None, false).is_err(), "{invalid}");
-        }
-    }
-
-    #[test]
-    fn web_timeout_defaults_and_bounds() {
-        let resolve = |toml: &str| {
-            let file: FileConfig = toml::from_str(toml).unwrap();
-            merge_config(&CliOverrides::default(), &file).map(|cfg| cfg.web_timeout_ms)
-        };
-        assert_eq!(resolve("").unwrap(), DEFAULT_WEB_TIMEOUT_MS);
-        assert_eq!(resolve("[web]\ntimeout_ms = 1").unwrap(), 1);
-        assert_eq!(
-            resolve(&format!("[web]\ntimeout_ms = {}", i32::MAX)).unwrap(),
-            i32::MAX as u32
-        );
-        assert!(resolve("[web]\ntimeout_ms = 0").is_err());
-        assert!(resolve(&format!("[web]\ntimeout_ms = {}", i32::MAX as u32 + 1)).is_err());
-        assert!(toml::from_str::<FileConfig>("[web]\ntimeout_ms = -1").is_err());
-        assert!(toml::from_str::<FileConfig>("[web]\nsource = \"https://a.example.com\"").is_err());
     }
 }

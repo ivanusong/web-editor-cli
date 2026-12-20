@@ -154,35 +154,18 @@ scripts/deploy-relay.sh
 
 It deploys `relay-worker/` with Wrangler and creates a random `RELAY_TOKEN`, then prints a `[[relays]]` entry for `config.toml`; reruns keep the existing token. Use `--public` for an open instance without a token (each tunnel expires after 1 hour; `--ttl <seconds>` overrides), `--rotate` to replace the token, `--name <worker>` to choose the Worker name, or `--domain <host>` to bind a custom domain hosted in the same Cloudflare account. See [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md) for the full guide.
 
-## Self-hosted Web editor
+## Web 与 Relay
 
-The full Web build previews nonempty `.excalidraw` files as static images using the official Excalidraw renderer. Switch between fit and actual size, download the original, or choose **Open source** to access the JSON editor. The embedded build opens the source directly.
-
-The full Web build previews DOCX and XLSX files in read-only mode. Each viewer loads on demand and parses the file in the browser. Word layout and pagination may differ. For Excel workbooks, you can switch between visible sheets and view formatted values, including cached formula results. The viewer does not recalculate formulas. The embedded editor offers downloads only for both formats, as does the full build for files over 100 MiB.
-
-The CLI uses its embedded editor by default. To host the frontend separately, run `bun run build:web` in `web/` and serve the contents of `dist-web/` with CORS enabled. Only use a trusted source. Its scripts can read the current file.
+wedit 的 Web 编辑器只随 CLI 内置发布。启用 Relay 时，Relay 直接提供内置静态资源，并转发文件 API 和 WebSocket，不需要独立 Web 站点、CDN 或对象存储。
 
 ```bash
-wedit notes.md --web https://editor.example.com/wedit/
-wedit notes.md --offline  # Ignore a configured Web source for this session
+wedit notes.md --share
+wedit notes.md --relay https://edit.example.com --relay-token "$TOKEN"
 ```
 
-List trusted directories in order of preference. Replace the former `[web].source` setting with one or more `[[web.sources]]` entries.
+Relay 直接响应带哈希的 `/assets/*` 资源，并使用长期缓存。会话首页、文件请求和用户附件仍通过对应的 CLI 隧道转发。未启用 Relay 时，浏览器直接访问 CLI 的内置资源。
 
-```toml
-[web]
-timeout_ms = 5000
-
-[[web.sources]]
-url = "https://editor.example.com/wedit/"
-
-[[web.sources]]
-url = "https://backup.example.com/wedit/"
-```
-
-The browser starts manifest requests 300 ms apart and advances immediately on failure. The first compatible manifest selects the bundle. Read-only sessions require the `read-only` manifest capability. Text editing still works with older protocol 1 manifests. If its script or styles fail, the browser tries another source. The timeout covers all attempts. When time runs out or all sources fail, the embedded editor opens.
-
-`--web` replaces the list with one URL for the session. `--offline` skips the list. These flags are mutually exclusive and do not affect relay selection.
+内置预览只保留浏览器原生能力，包括图片、SVG、音频、视频、PDF 和字体。DOCX、XLSX、Excalidraw 等复杂格式不在 wedit 的职责范围内，可使用 `rex open` 下载后交给本机程序打开。
 
 ## Configuration
 

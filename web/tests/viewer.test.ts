@@ -64,10 +64,11 @@ test('native previews select binary MIME types even with misleading filenames', 
 });
 
 test('unsupported files and PDFs without embed support keep the download card', () => {
-  for (const mime of ['image/svg+xml', 'image/vnd.adobe.photoshop', 'application/octet-stream',
+  for (const mime of ['image/vnd.adobe.photoshop', 'application/octet-stream',
     'text/plain', 'application/pdf', 'image/tiff', 'audio', 'video']) {
     expect(resolvePreview({ ...binary, filename: 'image.png', mime })).toBeUndefined();
   }
+  expect(resolvePreview({ ...binary, mime: 'image/svg+xml' })?.id).toBe('image');
   expect(resolvePreview({ ...binary, mime: 'application/pdf', can_embed: false })).toBeUndefined();
   expect(selectViewer({ ...legacy, filename: 'logo.svg', content: '<svg/>' }).mode).toBe('source');
 });

@@ -1,4 +1,4 @@
-import type { FilePayload, ReadOnlyFile } from '../api.ts';
+import type { ReadOnlyFile } from '../api.ts';
 
 export interface PreviewContext<F = ReadOnlyFile> {
   file: F;
@@ -15,28 +15,10 @@ export interface Preview {
   load(): MountPreview | Promise<MountPreview>;
 }
 
-export type TextPreviewContext = PreviewContext<FilePayload>;
-export type MountTextPreview = (context: TextPreviewContext) => void | (() => void);
-
-export interface TextPreview {
-  id: string;
-  text: true;
-  matches(file: FilePayload): boolean;
-  load(): MountTextPreview | Promise<MountTextPreview>;
-}
-
-export type PreviewEntry = Preview | TextPreview;
-
 // Registration order is priority. Text, even if oversized, never enters a binary viewer.
-export function matchPreview(file: ReadOnlyFile, entries: readonly PreviewEntry[]) {
+export function matchPreview(file: ReadOnlyFile, entries: readonly Preview[]) {
   if (file.kind !== 'binary' || file.version === 'missing') return;
-  return entries.find((entry): entry is Preview => !('text' in entry) && entry.matches(file));
-}
-
-// Text previews only see editable payloads with a non-empty body.
-export function matchTextPreview(file: FilePayload, entries: readonly PreviewEntry[]) {
-  if (file.version === 'missing' || typeof file.content !== 'string') return;
-  return entries.find((entry): entry is TextPreview => 'text' in entry && entry.matches(file));
+  return entries.find(entry => entry.matches(file));
 }
 
 type Mount<C extends { fallback(note?: string): void }> = (context: C) => void | (() => void);
@@ -74,9 +56,5 @@ function mountEntry<C extends { fallback(note?: string): void }>(
 }
 
 export function mountPreview(entry: Preview, context: PreviewContext) {
-  return mountEntry(entry, context);
-}
-
-export function mountTextPreview(entry: TextPreview, context: TextPreviewContext) {
   return mountEntry(entry, context);
 }

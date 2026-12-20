@@ -492,7 +492,10 @@ async fn main() {
                 Ok(resolved) => resolved,
                 Err(default_err) => {
                     error!(error = %default_err, "invalid configuration");
-                    fail_startup(detach_child, &format!("invalid configuration: {default_err}"));
+                    fail_startup(
+                        detach_child,
+                        &format!("invalid configuration: {default_err}"),
+                    );
                 }
             }
         }
@@ -573,7 +576,6 @@ async fn main() {
         pending_nav_at: Arc::new(Mutex::new(None)),
         read_only,
         cli_read_only: cli.options.read_only,
-        remote_page: assets::remote_page(&cfg.web_sources, cfg.web_timeout_ms, read_only),
         auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
         // A relayed WS ping only measures the loopback hop.
@@ -623,7 +625,10 @@ async fn main() {
                 let mut message = format!("relay startup failed: {err}");
                 let official = config::DEFAULT_RELAY;
                 let custom = !relays.iter().any(|relay| {
-                    relay.base.trim_end_matches('/').eq_ignore_ascii_case(official)
+                    relay
+                        .base
+                        .trim_end_matches('/')
+                        .eq_ignore_ascii_case(official)
                 });
                 if custom {
                     message.push_str(&format!(
@@ -921,7 +926,6 @@ mod tests {
 
     #[test]
     fn cli_parses_streamlined_flags() {
-        assert!(Cli::try_parse_from(["wedit", "--web", "https://cdn.example", "--offline"]).is_err());
         let cli = Cli::try_parse_from([
             "wedit",
             ".env",

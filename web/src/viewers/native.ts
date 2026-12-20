@@ -4,7 +4,7 @@ import type { MountPreview, Preview, PreviewContext } from './registry.ts';
 
 const imageTypes = new Set([
   'image/png', 'image/apng', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
-  'image/bmp', 'image/x-icon', 'image/vnd.microsoft.icon',
+  'image/bmp', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon',
 ]);
 
 const fontTypes = new Set([

@@ -4,23 +4,10 @@ import {
 } from './api.ts';
 import { nativePreviews } from './viewers/native.ts';
 import {
-  matchPreview, matchTextPreview, mountPreview, mountTextPreview,
-  type PreviewEntry,
+  matchPreview, mountPreview, type Preview,
 } from './viewers/registry.ts';
-import { isChinese, text } from './i18n.ts';
+import { text } from './i18n.ts';
 import { isMarkdown } from './languages.ts';
-
-export const SOURCE_QUERY_PARAM = 'source';
-
-export function prefersSourceEditing(search: string) {
-  return new URLSearchParams(search).get(SOURCE_QUERY_PARAM) === '1';
-}
-
-export function sourceEditingUrl(href: string) {
-  const url = new URL(href);
-  url.searchParams.set(SOURCE_QUERY_PARAM, '1');
-  return url.toString();
-}
 
 export function selectViewer(file: FilePayload | ReadOnlyFile) {
   // A binary replacement or an oversized text file can still have a Markdown name.
@@ -41,16 +28,9 @@ export function formatSize(bytes: number): string {
 
 export function resolvePreview(
   file: ReadOnlyFile,
-  extensions: readonly PreviewEntry[] = [],
+  extensions: readonly Preview[] = [],
 ) {
   return matchPreview(file, nativePreviews) ?? matchPreview(file, extensions);
-}
-
-export function resolveTextPreview(
-  file: FilePayload,
-  extensions: readonly PreviewEntry[] = [],
-) {
-  return matchTextPreview(file, extensions);
 }
 
 // Static glyphs only (no user input), so innerHTML is safe here.
@@ -66,7 +46,7 @@ function viewerMeta(file: ReadOnlyFile | FilePayload): HTMLElement {
   return meta;
 }
 
-function downloadButton(file: ReadOnlyFile | FilePayload, primary = false): HTMLAnchorElement {
+function downloadButton(file: ReadOnlyFile, primary = false): HTMLAnchorElement {
   const download = document.createElement('a');
   download.href = downloadUrl(file);
   download.download = file.filename;
@@ -74,14 +54,6 @@ function downloadButton(file: ReadOnlyFile | FilePayload, primary = false): HTML
   download.innerHTML = DOWNLOAD_ICON;
   download.append(text.downloadOriginal);
   return download;
-}
-
-function sourceEditButton(primary = false): HTMLAnchorElement {
-  const link = document.createElement('a');
-  link.href = sourceEditingUrl(window.location.href);
-  link.className = (primary ? 'wedit-btn wedit-btn-primary' : 'wedit-btn') + ' wedit-source-link';
-  link.textContent = isChinese ? '打开源码' : 'Open source';
-  return link;
 }
 
 function viewerFooter(meta: HTMLElement, ...actions: HTMLElement[]): HTMLElement {
@@ -96,7 +68,7 @@ function viewerFooter(meta: HTMLElement, ...actions: HTMLElement[]): HTMLElement
 
 // Fallback for files without an inline preview: download is the primary action.
 function fileCard(
-  file: ReadOnlyFile | FilePayload,
+  file: ReadOnlyFile,
   note?: string,
 ): HTMLElement {
   const card = document.createElement('div');
@@ -114,41 +86,20 @@ function fileCard(
     noteEl.textContent = note;
     card.append(noteEl);
   }
-  if (!file.read_only) card.append(sourceEditButton(true));
-  card.append(downloadButton(file, !!file.read_only));
+  card.append(downloadButton(file, true));
   return card;
 }
 
 function renderFile(
   host: HTMLElement,
-  file: ReadOnlyFile | FilePayload,
-  extensions: readonly PreviewEntry[],
+  file: ReadOnlyFile,
+  extensions: readonly Preview[],
 ) {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
     return;
   }
   const fallback = (note?: string) => host.replaceChildren(fileCard(file, note));
-  if (!file.read_only) {
-    // Text previews render from the loaded body instead of api/raw.
-    const entry = matchTextPreview(file, extensions);
-    if (!entry) {
-      fallback();
-      return;
-    }
-    const meta = viewerMeta(file);
-    return mountTextPreview(entry, {
-      file,
-      meta,
-      fallback,
-      show(frame, ...actions) {
-        host.replaceChildren(
-          frame,
-          viewerFooter(meta, sourceEditButton(), ...actions, downloadButton(file)),
-        );
-      },
-    });
-  }
   const entry = resolvePreview(file, extensions);
   if (!entry) {
     fallback();
@@ -164,12 +115,11 @@ function renderFile(
 }
 
 export function mountReadOnly(
-  file: ReadOnlyFile | FilePayload,
+  file: ReadOnlyFile,
   host: HTMLElement,
   exit: HTMLButtonElement,
-  extensions: readonly PreviewEntry[] = [],
+  extensions: readonly Preview[] = [],
 ) {
-  const textPreviewSession = !file.read_only;
   let version = file.version;
   let revision = 0;
   let refreshing = false;
@@ -201,9 +151,7 @@ export function mountReadOnly(
       const updated = await fetchFile();
       if (id !== revision) return;
       if (updated.version === 'missing') return missing();
-      // A read-only binary session reloads when the server lets it edit text again.
-      // An editable text preview keeps its session and refreshes in place.
-      if (!updated.read_only && !textPreviewSession) {
+      if (!updated.read_only) {
         window.location.reload();
         return;
       }

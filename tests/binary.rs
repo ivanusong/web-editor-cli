@@ -34,11 +34,7 @@ async fn binary_target_is_read_only_and_raw_streams_ranges() {
             file.set_len(SIZE).unwrap();
         }
         let config = dir.path().join("config.toml");
-        std::fs::write(
-            &config,
-            "[[web.sources]]\nurl = \"https://cdn.example.com/editor/\"\n",
-        )
-        .unwrap();
+        std::fs::write(&config, "").unwrap();
         let before_mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
         let before_entries = std::fs::read_dir(dir.path()).unwrap().count();
 
@@ -82,8 +78,7 @@ async fn binary_target_is_read_only_and_raw_streams_ranges() {
         let (status, _, body) = http(port, "GET", "/", &[], vec![]).await;
         assert_eq!(status, StatusCode::OK);
         let page = std::str::from_utf8(&body).unwrap();
-        assert!(page.contains(r#"data-web-sources="https://cdn.example.com/editor/""#));
-        assert!(page.contains(r#"data-read-only="true""#));
+        assert!(page.contains("<title>wedit</title>"));
 
         let (status, _, body) =
             http(port, "GET", "/api/file", &[("x-wedit-key", key)], vec![]).await;
