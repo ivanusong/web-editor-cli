@@ -76,6 +76,7 @@ function buildShell(root: HTMLElement) {
           <span class="wedit-status" id="wedit-status" role="status" hidden></span>
           <button type="button" class="wedit-btn" id="wedit-save-btn"
             aria-keyshortcuts="Control+s Meta+s" hidden></button>
+          <span class="wedit-unsaved-dot" id="wedit-unsaved-dot" title="${text.unsaved}" aria-label="${text.unsaved}" hidden></span>
         </div>
         <div class="wedit-topbar-right">
           <button type="button" class="wedit-btn wedit-btn-icon" id="wedit-undo-btn" hidden disabled
@@ -184,6 +185,7 @@ function buildShell(root: HTMLElement) {
     exitSaveBtn: root.querySelector<HTMLButtonElement>('#wedit-exit-save-btn')!,
     status: root.querySelector<HTMLSpanElement>('#wedit-status')!,
     readBtn: root.querySelector<HTMLButtonElement>('#wedit-read-btn')!,
+    unsavedDot: root.querySelector<HTMLSpanElement>('#wedit-unsaved-dot')!,
     saveBtn: root.querySelector<HTMLButtonElement>('#wedit-save-btn')!,
     bannerEl: root.querySelector<HTMLDivElement>('#wedit-conflict-banner')!,
     reloadBtn: root.querySelector<HTMLButtonElement>('#wedit-reload-btn')!,
@@ -474,10 +476,10 @@ async function bootstrap(): Promise<void> {
       updateExitButton();
       return;
     }
-    ui.status.hidden = !!pendingExternal || next === 'saved';
+    ui.status.hidden = !!pendingExternal || next === 'dirty';
+    ui.unsavedDot.hidden = !!pendingExternal || next !== 'dirty';
     ui.status.dataset.state = next;
-    const statusLabel = next === 'dirty' ? text.unsaved : text[next];
-    ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${statusLabel}</span>`;
+    ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
     ui.saveBtn.hidden = !!pendingExternal || (next !== 'dirty' && next !== 'error');
     const action = next === 'error' ? text.retry : text.dirty;
     ui.saveBtn.title = `${action} (Ctrl+S / Cmd+S)`;
