@@ -127,9 +127,14 @@ fn copy_and_compress_dir(src_root: &Path, current: &Path, dst_root: &Path) {
 /// 3. `CARGO_PKG_VERSION` -- fallback when git is unavailable (source tarball), yielding 0.0.0-dev.
 fn emit_version() {
     println!("cargo:rerun-if-env-changed=WEDIT_VERSION");
-    // Re-evaluate version when switching branches or tags; in git worktrees `.git` is a file, so `.git/HEAD` does not exist.
-    if Path::new(".git/HEAD").exists() {
-        println!("cargo:rerun-if-changed=.git/HEAD");
+    // commit 更新的是 ref 文件而非 HEAD，只监听 HEAD 会漏掉提交；refs 目录同时覆盖分支与 tag。
+    // worktree 里 .git 是文件，真实 gitdir 路径必须用 --git-path 问 git。
+    for name in ["HEAD", "refs", "packed-refs"] {
+        if let Some(path) = git_output(&["rev-parse", "--git-path", name]) {
+            if Path::new(&path).exists() {
+                println!("cargo:rerun-if-changed={path}");
+            }
+        }
     }
 
     let version = env::var("WEDIT_VERSION")
@@ -141,20 +146,24 @@ fn emit_version() {
     println!("cargo:rustc-env=WEDIT_VERSION={version}");
 }
 
-fn git_describe() -> Option<String> {
-    let output = Command::new("git")
-        .args(["describe", "--tags", "--always", "--dirty"])
-        .output()
-        .ok()?;
+fn git_output(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
     if !output.status.success() {
         return None;
     }
-
-    let raw = String::from_utf8(output.stdout).ok()?;
-    let version = raw.trim().trim_start_matches('v');
-    if version.is_empty() {
+    let text = String::from_utf8(output.stdout).ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
         None
     } else {
-        Some(version.to_string())
+        Some(trimmed.to_string())
     }
+}
+
+fn git_describe() -> Option<String> {
+    Some(
+        git_output(&["describe", "--tags", "--always", "--dirty"])?
+            .trim_start_matches('v')
+            .to_string(),
+    )
 }
