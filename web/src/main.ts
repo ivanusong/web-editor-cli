@@ -75,8 +75,6 @@ function buildShell(root: HTMLElement) {
         <div class="wedit-topbar-left">
           <span class="wedit-filename" id="wedit-filename">${text.loading}</span>
           <span class="wedit-status" id="wedit-status" role="status" hidden></span>
-          <button type="button" class="wedit-btn" id="wedit-save-btn"
-            aria-keyshortcuts="Control+s Meta+s" hidden></button>
         </div>
         <div class="wedit-topbar-right">
           <button type="button" class="wedit-btn wedit-btn-icon" id="wedit-undo-btn" hidden disabled
@@ -185,7 +183,6 @@ function buildShell(root: HTMLElement) {
     exitSaveBtn: root.querySelector<HTMLButtonElement>('#wedit-exit-save-btn')!,
     status: root.querySelector<HTMLSpanElement>('#wedit-status')!,
     readBtn: root.querySelector<HTMLButtonElement>('#wedit-read-btn')!,
-    saveBtn: root.querySelector<HTMLButtonElement>('#wedit-save-btn')!,
     bannerEl: root.querySelector<HTMLDivElement>('#wedit-conflict-banner')!,
     reloadBtn: root.querySelector<HTMLButtonElement>('#wedit-reload-btn')!,
     keepBtn: root.querySelector<HTMLButtonElement>('#wedit-keep-btn')!,
@@ -222,7 +219,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // Keep the selection and software keyboard when a tap synthesizes a mouse press.
-  for (const button of [ui.saveBtn, ui.moreBtn, ui.wrapBtn, ui.themeBtn, ui.exitBtn]) {
+  for (const button of [ui.moreBtn, ui.wrapBtn, ui.themeBtn, ui.exitBtn]) {
     button.addEventListener('mousedown', (event) => {
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.isContentEditable && isTouchDevice()) {
@@ -313,7 +310,6 @@ async function bootstrap(): Promise<void> {
     ui.status.dataset.state = 'read-only';
     ui.status.innerHTML = `<span class="wedit-status-label">${text.readOnly}</span>`;
     ui.status.title = text.readOnlyNotice;
-    ui.saveBtn.hidden = true;
   };
 
   // Load initial file from backend
@@ -447,7 +443,6 @@ async function bootstrap(): Promise<void> {
     disconnectSocket = null;
     ui.bannerEl.hidden = true;
     document.title = `[${text.stopped}] ${initialFile.filename} - wedit`;
-    ui.saveBtn.hidden = true;
     ui.help.hidden = true;
     ui.status.hidden = false;
     ui.status.dataset.state = 'disconnected';
@@ -480,18 +475,14 @@ async function bootstrap(): Promise<void> {
     if (next === 'dirty') {
       ui.status.innerHTML = `<span class="wedit-draft-state"><span class="wedit-draft-dot"></span><span class="wedit-draft-label">草稿</span>${STORAGE_ICON}</span>`;
       ui.status.title = '未保存修改';
+      ui.status.setAttribute('aria-label', '草稿，点击保存');
     } else {
       ui.status.innerHTML = next === 'saved'
         ? SAVE_ICONS.saved
         : SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
       ui.status.title = text[next];
+      ui.status.removeAttribute('aria-label');
     }
-    ui.saveBtn.hidden = !!pendingExternal;
-    ui.saveBtn.dataset.state = next;
-    const action = next === 'error' ? text.retry : text.dirty;
-    ui.saveBtn.title = `${action} (Ctrl+S / Cmd+S)`;
-    ui.saveBtn.setAttribute('aria-label', action);
-    ui.saveBtn.innerHTML = SAVE_ICONS.dirty + `<span class="wedit-status-label">${action}</span>`;
     updateExitButton();
   };
 
@@ -733,6 +724,9 @@ async function bootstrap(): Promise<void> {
   }
 
   if (!readOnly) {
+    ui.status.addEventListener('click', () => {
+      if (saveStatus === 'dirty') void saveNow(true);
+    });
     ui.undoBtn.hidden = false;
     ui.redoBtn.hidden = false;
     renderHistoryButtons(editor.getHistoryState());
@@ -763,9 +757,6 @@ async function bootstrap(): Promise<void> {
   setSaveStatus('saved');
 
   if (!readOnly) {
-    ui.saveBtn.addEventListener('click', () => {
-      void saveNow(true);
-    });
   }
 
   ui.exitBtn.addEventListener('click', () => {

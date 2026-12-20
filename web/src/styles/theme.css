@@ -648,6 +648,20 @@ a.wedit-btn {
   color: var(--status-saved);
 }
 
+.wedit-topbar .wedit-status[data-state='dirty'] {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--status-readonly-border);
+  border-radius: 999px;
+  background: var(--status-readonly-bg);
+  color: var(--status-readonly-text);
+  font-size: var(--ui-12);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
 .wedit-status[data-state='saving'] svg {
   color: var(--accent-blue);
 }
