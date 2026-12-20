@@ -651,6 +651,19 @@ a.wedit-btn {
   color: var(--accent-blue);
 }
 
+.wedit-topbar .wedit-status[data-state='dirty'] {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--banner-border);
+  border-radius: 999px;
+  background: var(--banner-bg);
+  color: var(--banner-text);
+  font-size: var(--ui-12);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .wedit-topbar .wedit-status[data-state='error'] {
   color: var(--status-error);
   white-space: normal;

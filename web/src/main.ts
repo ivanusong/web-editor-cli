@@ -474,9 +474,10 @@ async function bootstrap(): Promise<void> {
       updateExitButton();
       return;
     }
-    ui.status.hidden = !!pendingExternal || next === 'dirty';
+    ui.status.hidden = !!pendingExternal || next === 'saved';
     ui.status.dataset.state = next;
-    ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
+    const statusLabel = next === 'dirty' ? text.unsaved : text[next];
+    ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${statusLabel}</span>`;
     ui.saveBtn.hidden = !!pendingExternal || (next !== 'dirty' && next !== 'error');
     const action = next === 'error' ? text.retry : text.dirty;
     ui.saveBtn.title = `${action} (Ctrl+S / Cmd+S)`;
@@ -809,13 +810,6 @@ async function bootstrap(): Promise<void> {
         ui.moreBtn.focus();
         return;
       }
-    }
-    const editorTarget = event.target instanceof HTMLElement
-      && !!event.target.closest('.ProseMirror, .cm-content');
-    if (editorTarget && event.metaKey && event.shiftKey && event.key.toLowerCase() === 'r') {
-      event.preventDefault();
-      if (!readOnly && !isExitDialogOpen()) editor?.redo();
-      return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
