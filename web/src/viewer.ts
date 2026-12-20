@@ -3,9 +3,7 @@ import {
   type FilePayload, type ReadOnlyFile,
 } from './api.ts';
 import { nativePreviews } from './viewers/native.ts';
-import {
-  matchPreview, mountPreview, type Preview,
-} from './viewers/registry.ts';
+import { matchPreview, mountPreview } from './viewers/registry.ts';
 import { text } from './i18n.ts';
 import { isMarkdown } from './languages.ts';
 
@@ -26,11 +24,8 @@ export function formatSize(bytes: number): string {
   return `${bytes.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${units[index]}`;
 }
 
-export function resolvePreview(
-  file: ReadOnlyFile,
-  extensions: readonly Preview[] = [],
-) {
-  return matchPreview(file, nativePreviews) ?? matchPreview(file, extensions);
+export function resolvePreview(file: ReadOnlyFile) {
+  return matchPreview(file, nativePreviews);
 }
 
 // Static glyphs only (no user input), so innerHTML is safe here.
@@ -93,14 +88,13 @@ function fileCard(
 function renderFile(
   host: HTMLElement,
   file: ReadOnlyFile,
-  extensions: readonly Preview[],
 ) {
   if (file.version === 'missing') {
     host.textContent = text.fileMissing;
     return;
   }
   const fallback = (note?: string) => host.replaceChildren(fileCard(file, note));
-  const entry = resolvePreview(file, extensions);
+  const entry = resolvePreview(file);
   if (!entry) {
     fallback();
     return;
@@ -118,12 +112,11 @@ export function mountReadOnly(
   file: ReadOnlyFile,
   host: HTMLElement,
   exit: HTMLButtonElement,
-  extensions: readonly Preview[] = [],
 ) {
   let version = file.version;
   let revision = 0;
   let refreshing = false;
-  let release = renderFile(host, file, extensions);
+  let release = renderFile(host, file);
   let failed: HTMLElement | undefined;
 
   const showMessage = (message: string) => {
@@ -158,7 +151,7 @@ export function mountReadOnly(
       version = updated.version;
       failed = undefined;
       release?.();
-      release = renderFile(host, updated, extensions);
+      release = renderFile(host, updated);
     } catch (err) {
       if (id !== revision) return;
       failed?.remove();

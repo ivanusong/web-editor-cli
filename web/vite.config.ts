@@ -29,7 +29,6 @@ function pruneLegacyKatexFonts(): Plugin {
   };
 }
 
-// Both startup pages share the prefetch, socket and theme initialization.
 export default defineConfig({
   root,
   base: './',

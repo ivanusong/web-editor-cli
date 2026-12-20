@@ -1,4 +1,9 @@
-import { loadEditor } from './editor-loader.ts';
-import { launch } from './launch.ts';
+import { abortFileSocket } from './api.ts';
+import { startEditor } from './editor-module.ts';
 
-void launch(loadEditor());
+try {
+  await startEditor();
+} catch (err) {
+  abortFileSocket();
+  console.error('Failed to initialize editor:', err);
+}

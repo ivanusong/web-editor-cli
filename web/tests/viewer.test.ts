@@ -1,5 +1,5 @@
-import { expect, mock, spyOn, test } from 'bun:test';
-import { matchPreview, mountPreview, type MountPreview } from '../src/viewers/registry.ts';
+import { expect, mock, test } from 'bun:test';
+import { matchPreview, mountPreview } from '../src/viewers/registry.ts';
 import { downloadUrl, rawUrl, type ReadOnlyFile } from '../src/api.ts';
 import { formatSize, resolvePreview, selectViewer } from '../src/viewer.ts';
 
@@ -75,55 +75,16 @@ test('unsupported files and PDFs without embed support keep the download card', 
 
 const context = () => ({ file: binary, meta: {} as HTMLElement, show: mock(), fallback: mock() });
 
-test('first match wins without loading other previews, and cleanup runs once', async () => {
+test('first match wins and cleanup runs once', () => {
   const release = mock();
-  const first = { id: 'first', matches: () => true, load: mock(async () => () => release) };
-  const second = { ...first, id: 'second', load: mock() };
+  const first = { id: 'first', matches: () => true, mount: mock(() => release) };
+  const second = { ...first, id: 'second', mount: mock() };
   const entry = matchPreview(binary, [first, second]);
   expect(entry).toBe(first);
-  expect(first.load).not.toHaveBeenCalled();
   const dispose = mountPreview(entry!, context());
-  await Promise.resolve();
-  expect(first.load).toHaveBeenCalledTimes(1);
-  expect(second.load).not.toHaveBeenCalled();
+  expect(first.mount).toHaveBeenCalledTimes(1);
+  expect(second.mount).not.toHaveBeenCalled();
   dispose();
   dispose();
   expect(release).toHaveBeenCalledTimes(1);
-});
-
-test('a late import cannot replace a newer preview', async () => {
-  const pending = Promise.withResolvers<MountPreview>();
-  const render = mock();
-  const ctx = context();
-  const dispose = mountPreview({ id: 'late', matches: () => true, load: () => pending.promise }, ctx);
-  expect(ctx.fallback).toHaveBeenCalledTimes(1);
-  dispose();
-  pending.resolve(render);
-  await pending.promise;
-  expect(render).not.toHaveBeenCalled();
-});
-
-test('import or mount failures fall back to download', async () => {
-  const warn = spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const fail = (): never => { throw new Error('unavailable'); };
-    for (const load of [fail, () => fail, async () => fail()]) {
-      const ctx = context();
-      mountPreview({ id: 'broken', matches: () => true, load }, ctx);
-      await Bun.sleep(0);
-      expect(ctx.fallback).toHaveBeenCalled();
-    }
-    expect(warn).toHaveBeenCalledTimes(3);
-  } finally {
-    warn.mockRestore();
-  }
-});
-
-test('only the full catalog adds matches, without shadowing native previews', () => {
-  const extension = { id: 'extra', matches: () => true, load: mock() };
-  expect(resolvePreview(binary)).toBeUndefined();
-  expect(resolvePreview(binary, [extension])).toBe(extension);
-  expect(resolvePreview({ ...binary, mime: 'image/png' }, [extension])?.id).toBe('image');
-  expect(resolvePreview({ ...binary, kind: 'text' }, [extension])).toBeUndefined();
-  expect(extension.load).not.toHaveBeenCalled();
 });

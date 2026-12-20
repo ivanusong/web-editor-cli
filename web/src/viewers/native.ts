@@ -12,14 +12,6 @@ const fontTypes = new Set([
   'application/font-sfnt', 'application/font-woff',
 ]);
 
-export const nativePreviews: readonly Preview[] = [
-  { id: 'pdf', matches: file => file.mime === 'application/pdf' && !!file.can_embed, load: () => pdf },
-  { id: 'font', matches: file => fontTypes.has(file.mime), load: () => font },
-  { id: 'audio', matches: file => file.mime.startsWith('audio/'), load: () => media('audio') },
-  { id: 'video', matches: file => file.mime.startsWith('video/'), load: () => media('video') },
-  { id: 'image', matches: file => imageTypes.has(file.mime), load: () => previewImage },
-];
-
 const pdf: MountPreview = ({ file, show, fallback }) => {
   if (navigator.pdfViewerEnabled === false) {
     fallback(text.pdfUnavailable);
@@ -44,7 +36,7 @@ function previewFont(host: HTMLElement, file: ReadOnlyFile) {
   let face: FontFace | undefined;
   host.textContent = text.loading;
   async function load() {
-    // Resolve against the session page even when this module comes from a CDN.
+    // Resolve against the session page so Relay and local sessions share the same URL.
     const url = new URL(rawUrl(file), window.location.href);
     const loaded = await new FontFace('WeditPreview', `url("${url.href}")`).load();
     if (!active) return;
@@ -96,7 +88,15 @@ function media(kind: 'audio' | 'video'): MountPreview {
 
 const previewImage: MountPreview = context => showImage(context, rawUrl(context.file));
 
-export function showImage({ file, meta, show }: PreviewContext<{ filename: string }>, url: string) {
+export const nativePreviews: readonly Preview[] = [
+  { id: 'pdf', matches: file => file.mime === 'application/pdf' && !!file.can_embed, mount: pdf },
+  { id: 'font', matches: file => fontTypes.has(file.mime), mount: font },
+  { id: 'audio', matches: file => file.mime.startsWith('audio/'), mount: media('audio') },
+  { id: 'video', matches: file => file.mime.startsWith('video/'), mount: media('video') },
+  { id: 'image', matches: file => imageTypes.has(file.mime), mount: previewImage },
+];
+
+export function showImage({ file, meta, show }: PreviewContext, url: string) {
   const frame = document.createElement('div');
   frame.className = 'wedit-image-frame';
   const image = document.createElement('img');
