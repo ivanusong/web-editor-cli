@@ -472,12 +472,12 @@ async function bootstrap(): Promise<void> {
     ui.status.hidden = !!pendingExternal;
     ui.status.dataset.state = next;
     if (next === 'dirty') {
-      ui.status.innerHTML = `<span class="wedit-draft-state"><span class="wedit-draft-dot"></span><span class="wedit-draft-label">草稿</span><span class="wedit-draft-save-label">保存</span><span class="wedit-draft-save-icon">${SAVE_ICONS.dirty}</span></span>`;
+      ui.status.innerHTML = `<span class="wedit-draft-state"><span class="wedit-draft-dot"></span><span class="wedit-draft-label">未保存</span><span class="wedit-draft-save-label">保存</span><span class="wedit-draft-save-icon">${SAVE_ICONS.dirty}</span></span>`;
       ui.status.title = '未保存修改';
       ui.status.setAttribute('aria-label', '草稿，点击保存');
     } else {
       ui.status.innerHTML = next === 'saved'
-        ? SAVE_ICONS.saved
+        ? `${SAVE_ICONS.saved}<span class="wedit-status-label">已保存</span>`
         : SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
       ui.status.title = text[next];
       ui.status.removeAttribute('aria-label');
