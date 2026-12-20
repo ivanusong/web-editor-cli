@@ -60,6 +60,9 @@ pub enum TailscaleMode {
 pub struct FileConfig {
     pub relays: Option<Vec<ShareConfig>>,
     pub tailscale: TailscaleMode,
+    // Kept for old config files. The value is accepted but no longer used.
+    #[serde(rename = "auto_save")]
+    pub _auto_save: Option<String>,
     pub lan: Option<bool>,
     pub host: Option<String>,
     pub port: Option<u16>,
