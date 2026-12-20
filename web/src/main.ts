@@ -481,6 +481,7 @@ async function bootstrap(): Promise<void> {
     ui.status.dataset.state = next;
     ui.status.innerHTML = SAVE_ICONS[next] + `<span class="wedit-status-label">${text[next]}</span>`;
     ui.saveBtn.hidden = !!pendingExternal || (next !== 'dirty' && next !== 'error');
+    ui.saveBtn.dataset.state = next;
     const action = next === 'error' ? text.retry : text.dirty;
     ui.saveBtn.title = `${action} (Ctrl+S / Cmd+S)`;
     ui.saveBtn.setAttribute('aria-label', action);
