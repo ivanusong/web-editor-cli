@@ -2,7 +2,6 @@ import { text } from './i18n.ts';
 import { prepareSaveBody } from './delta-save.ts';
 
 export interface FileConfig {
-  auto_save?: 'off' | 'md' | 'all';
   font_family?: string | null;
   font_size?: number | null;
   line_height?: number | null;

@@ -589,7 +589,6 @@ async fn main() {
         pending_nav_at: Arc::new(Mutex::new(None)),
         read_only,
         cli_read_only: cli.options.read_only,
-        auto_save: cfg.auto_save,
         json_events: cli.json && !detach_child,
         // A relayed WS ping only measures the loopback hop.
         close_grace_ms: cfg

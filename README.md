@@ -42,7 +42,7 @@ With Chromium simulating 1 Mbps and 300 ms latency, a 64 KiB document took **6.2
 
 ## Working with your files
 
-Markdown files auto-save by default, including in source view. Toggle Auto-save next to Save or in the ⋯ menu on narrow screens. Reloading restores the configured setting. To save manually, click Save or press `Ctrl+S` / `⌘S`. With autosave enabled, changes are saved after 800 ms of inactivity. Saves and external updates wait until IME composition ends.
+Edits are saved explicitly. Click Save or press `Ctrl+S` / `⌘S`. The editor marks unsaved changes and warns before a reload or close. Saves and external updates wait until IME composition ends.
 
 - **Remote saves.** For local edits, the browser uploads the changed range when that saves bandwidth. The server verifies the reconstructed file against the browser’s SHA-256 digest before replacing the file atomically.
 - **Source editing.** Click the arrows beside line numbers to fold and unfold supported regions.
@@ -178,7 +178,6 @@ lan = true                   # false disables the LAN fallback
 # port = 4101  # omit to auto-pick first available in 4101–4199 (0 for random)
 open = true
 rex = "auto"                 # "auto" | "on" | "off"
-auto_save = "md"             # off, md (default, both views), all
 # close_grace_ms = 500       # adaptive by default, uncomment for a fixed 500 ms delay
 ```
 

@@ -185,7 +185,6 @@ lan = true                   # false 禁用 LAN 回退
 # port = 4101  # 省略时默认从 4101–4199 顺延选用可用端口（填 0 强制随机）
 open = true
 rex = "auto"                 # "auto" | "on" | "off"
-auto_save = "md"             # off 手动保存，md 默认仅 Markdown（含源码模式），all 全部自动保存
 # close_grace_ms = 500       # 默认根据网络延迟自动调整，取消注释可将普通关页的等待时间设为 500 毫秒
 ```
 

@@ -15,7 +15,7 @@ import {
 } from './api.ts';
 import { captureChanges } from './dirty-baseline.ts';
 import { copyText } from './clipboard.ts';
-import { isTouchDevice, shouldAutoSave } from './editor-preferences.ts';
+import { isTouchDevice } from './editor-preferences.ts';
 import {
   mountReadOnly, selectViewer,
 } from './viewer.ts';
@@ -32,7 +32,6 @@ import {
 
 type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
 
-const AUTO_SAVE_DELAY_MS = 800;
 const DIRTY_CHECK_DELAY_MS = 300;
 const COPY_FEEDBACK_MS = 1800;
 
@@ -77,7 +76,6 @@ function buildShell(root: HTMLElement) {
           <span class="wedit-status" id="wedit-status" role="status" hidden></span>
           <button type="button" class="wedit-btn" id="wedit-save-btn"
             aria-keyshortcuts="Control+s Meta+s" hidden></button>
-          ${toggleButton('auto-save', text.autoSave, SAVE_ICONS.dirty)}
         </div>
         <div class="wedit-topbar-right">
           <button type="button" class="wedit-btn wedit-btn-icon" id="wedit-undo-btn" hidden disabled
@@ -186,7 +184,6 @@ function buildShell(root: HTMLElement) {
     exitSaveBtn: root.querySelector<HTMLButtonElement>('#wedit-exit-save-btn')!,
     status: root.querySelector<HTMLSpanElement>('#wedit-status')!,
     readBtn: root.querySelector<HTMLButtonElement>('#wedit-read-btn')!,
-    autoSaveBtn: root.querySelector<HTMLButtonElement>('#wedit-auto-save-btn')!,
     saveBtn: root.querySelector<HTMLButtonElement>('#wedit-save-btn')!,
     bannerEl: root.querySelector<HTMLDivElement>('#wedit-conflict-banner')!,
     reloadBtn: root.querySelector<HTMLButtonElement>('#wedit-reload-btn')!,
@@ -224,7 +221,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // Keep the selection and software keyboard when a tap synthesizes a mouse press.
-  for (const button of [ui.saveBtn, ui.autoSaveBtn, ui.moreBtn, ui.wrapBtn, ui.themeBtn, ui.exitBtn]) {
+  for (const button of [ui.saveBtn, ui.moreBtn, ui.wrapBtn, ui.themeBtn, ui.exitBtn]) {
     button.addEventListener('mousedown', (event) => {
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.isContentEditable && isTouchDevice()) {
@@ -250,14 +247,6 @@ async function bootstrap(): Promise<void> {
     ui.moreBtn.setAttribute('aria-expanded', String(open));
   };
   const compact = window.matchMedia('(max-width: 720px)');
-  const placeAutoSave = () => {
-    if (compact.matches) ui.wrapBtn.before(ui.autoSaveBtn);
-    else ui.saveBtn.after(ui.autoSaveBtn);
-    setMoreMenuOpen(false);
-  };
-  compact.addEventListener('change', placeAutoSave);
-  placeAutoSave();
-
   ui.moreBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     setMoreMenuOpen(ui.moreGroup.dataset.open !== 'true');
@@ -458,7 +447,6 @@ async function bootstrap(): Promise<void> {
     ui.bannerEl.hidden = true;
     document.title = `[${text.stopped}] ${initialFile.filename} - wedit`;
     ui.saveBtn.hidden = true;
-    ui.autoSaveBtn.hidden = true;
     ui.help.hidden = true;
     ui.status.hidden = false;
     ui.status.dataset.state = 'disconnected';
@@ -514,21 +502,16 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  let autoSave = shouldAutoSave(initialFile.config?.auto_save, initialFile.filename);
-  // Auto-save handles dirty reconciliation via saveNow(); when off, debounce a lightweight equality check.
+  // Reconcile a dirty marker after edits without writing to disk automatically.
   const scheduleAfterEdit = () => {
     clearSaveTimer();
     if (pendingExternal === 'read-only') return;
     saveTimer = window.setTimeout(
       () => {
         saveTimer = null;
-        if (autoSave) {
-          void saveNow(false);
-        } else {
-          reconcileDirtyState();
-        }
+        reconcileDirtyState();
       },
-      autoSave ? AUTO_SAVE_DELAY_MS : DIRTY_CHECK_DELAY_MS,
+      DIRTY_CHECK_DELAY_MS,
     );
   };
 
@@ -770,14 +753,6 @@ async function bootstrap(): Promise<void> {
   setSaveStatus('saved');
 
   if (!readOnly) {
-    ui.autoSaveBtn.hidden = false;
-    ui.autoSaveBtn.setAttribute('aria-checked', String(autoSave));
-    ui.autoSaveBtn.addEventListener('click', () => {
-      autoSave = !autoSave;
-      ui.autoSaveBtn.setAttribute('aria-checked', String(autoSave));
-      if (isDirty && !composing && !pendingExternal) scheduleAfterEdit();
-    });
-
     ui.saveBtn.addEventListener('click', () => {
       void saveNow(true);
     });
@@ -834,6 +809,13 @@ async function bootstrap(): Promise<void> {
         ui.moreBtn.focus();
         return;
       }
+    }
+    const editorTarget = event.target instanceof HTMLElement
+      && !!event.target.closest('.ProseMirror, .cm-content');
+    if (editorTarget && event.metaKey && event.shiftKey && event.key.toLowerCase() === 'r') {
+      event.preventDefault();
+      if (!readOnly && !isExitDialogOpen()) editor?.redo();
+      return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();

@@ -76,7 +76,6 @@ pub struct AppState {
     pub auto_exit_triggered: Arc<AtomicBool>,
     pub exit_reason: Arc<Mutex<Option<&'static str>>>,
     pub pending_nav_at: Arc<Mutex<Option<Instant>>>,
-    pub auto_save: crate::config::AutoSaveMode,
     pub json_events: bool,
     pub close_grace_ms: Option<u64>,
     pub sharing: bool,
@@ -91,7 +90,6 @@ pub struct AppState {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct FileConfigResponse {
-    pub auto_save: crate::config::AutoSaveMode,
     pub read_only: bool,
     pub font_family: Option<String>,
     pub font_size: Option<u16>,
@@ -253,11 +251,6 @@ async fn get_file(State(state): State<AppState>) -> Response {
         path: state.file_path.display().to_string(),
         filename: state.filename,
         config: FileConfigResponse {
-            auto_save: if state.cli_read_only {
-                crate::config::AutoSaveMode::Off
-            } else {
-                state.auto_save
-            },
             read_only: state.cli_read_only,
             font_family: state.font_family,
             font_size: state.font_size,
@@ -1276,7 +1269,6 @@ pub(crate) mod tests {
             assets_dir,
             font_family,
             None,
-            crate::config::AutoSaveMode::Off,
         )
         .await
     }
@@ -1286,14 +1278,12 @@ pub(crate) mod tests {
         assets_dir: String,
         font_family: Option<String>,
         close_grace_ms: Option<u64>,
-        auto_save: crate::config::AutoSaveMode,
     ) -> (std::net::SocketAddr, AppState) {
         spawn_test_server_with_read_only(
             file_path,
             assets_dir,
             font_family,
             close_grace_ms,
-            auto_save,
             false,
         )
         .await
@@ -1304,7 +1294,6 @@ pub(crate) mod tests {
         assets_dir: String,
         font_family: Option<String>,
         close_grace_ms: Option<u64>,
-        auto_save: crate::config::AutoSaveMode,
         cli_read_only: bool,
     ) -> (std::net::SocketAddr, AppState) {
         let base_dir = file_path.parent().unwrap().to_path_buf();
@@ -1334,7 +1323,6 @@ pub(crate) mod tests {
             auto_exit_triggered: Arc::new(AtomicBool::new(false)),
             exit_reason: Arc::new(Mutex::new(None)),
             pending_nav_at: Arc::new(Mutex::new(None)),
-            auto_save,
             json_events: false,
             close_grace_ms,
             sharing: false,
@@ -2022,34 +2010,6 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn api_get_file_reports_auto_save_mode() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (addr, _) = spawn_test_server(tmp.path().join("note.md")).await;
-        let (status, _, body) = http_request(addr, "GET", "/api/file", None).await;
-        assert_eq!(status, 200);
-        let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(parsed["config"]["auto_save"], "off");
-
-        for (mode, expected) in [
-            (crate::config::AutoSaveMode::Markdown, "md"),
-            (crate::config::AutoSaveMode::All, "all"),
-        ] {
-            let (addr, _) = spawn_test_server_with_options(
-                tmp.path().join(format!("{expected}.md")),
-                String::new(),
-                None,
-                None,
-                mode,
-            )
-            .await;
-            let (status, _, body) = http_request(addr, "GET", "/api/file", None).await;
-            assert_eq!(status, 200);
-            let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(parsed["config"]["auto_save"], expected);
-        }
-    }
-
-    #[tokio::test]
     async fn cli_read_only_serves_content_and_rejects_writes() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("note.md");
@@ -2060,7 +2020,6 @@ pub(crate) mod tests {
             String::new(),
             None,
             None,
-            crate::config::AutoSaveMode::Markdown,
             true,
         )
         .await;
@@ -2073,7 +2032,6 @@ pub(crate) mod tests {
         assert_eq!(parsed["content"], original);
         assert_eq!(parsed["read_only"], false);
         assert_eq!(parsed["config"]["read_only"], true);
-        assert_eq!(parsed["config"]["auto_save"], "off");
         let version = parsed["version"].as_str().unwrap();
 
         let payload = serde_json::json!({
@@ -2488,7 +2446,6 @@ pub(crate) mod tests {
             String::new(),
             None,
             Some(200),
-            crate::config::AutoSaveMode::Off,
         )
         .await;
 
@@ -2630,7 +2587,6 @@ pub(crate) mod tests {
             String::new(),
             None,
             Some(150),
-            crate::config::AutoSaveMode::Off,
         )
         .await;
 
@@ -2673,7 +2629,6 @@ pub(crate) mod tests {
             String::new(),
             None,
             Some(150),
-            crate::config::AutoSaveMode::Off,
         )
         .await;
 
@@ -2717,7 +2672,6 @@ pub(crate) mod tests {
             String::new(),
             None,
             Some(150),
-            crate::config::AutoSaveMode::Off,
         )
         .await;
 
