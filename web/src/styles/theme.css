@@ -670,8 +670,8 @@ a.wedit-btn {
 .wedit-draft-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--status-dirty-dot); transition: opacity 180ms ease, transform 180ms ease; }
 .wedit-draft-save-icon { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.8); transition: opacity 180ms ease, transform 180ms ease; }
 .wedit-draft-save-icon svg { width: 15px; height: 15px; }
-.wedit-draft-save-label { display: none; }
-.wedit-status[data-state='dirty']:hover { height: var(--control-regular); padding: 0 6px; border-radius: var(--radius-control); background: var(--bg-hover); color: var(--text-primary); }
+.wedit-draft-save-label { display: none; font-weight: 500; }
+.wedit-status[data-state='dirty']:hover { height: var(--control-regular); padding: 0 8px; border-radius: var(--radius-control); background: var(--bg-hover); color: var(--text-primary); }
 .wedit-status[data-state='dirty']:hover .wedit-draft-dot { opacity: 0; transform: scale(.8); }
 .wedit-status[data-state='dirty']:hover .wedit-draft-save-icon { opacity: 1; transform: none; }
 .wedit-status[data-state='dirty']:hover .wedit-draft-label { display: none; }
