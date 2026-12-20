@@ -103,7 +103,7 @@ Use `:WeditOpen [file]`, `:WeditToggle`, or `:WeditStop`. Run `:WeditStop!` to s
 
 ## Temporary public links
 
-Run `wedit notes.md --share` to share through the official free trial relay at `https://relay.wedit.app` with no setup; each link disconnects automatically after 1 hour. For long-lived or private use, self-host a relay.
+Run `wedit notes.md --share` to share through the official free trial relay at `https://relay.wedit.app` with no setup; each link disconnects automatically after 1 hour. For long-lived or private use, self-host a relay. See [relay privacy](docs/relay-privacy.md) for exactly what a relay can see.
 
 Install `wedit` on a trusted server and run its built-in relay subcommand. Reverse proxy a dedicated HTTPS domain to the listener with WebSocket upgrades and an appropriate upload limit.
 

@@ -159,6 +159,19 @@ struct ReadyEvent<'a> {
     network_url: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     relay_url: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relay_notice: Option<&'static str>,
+}
+
+/// Shown whenever a share lands on the official relay: its operator is a third party who can
+/// read everything tunneled. Self-hosted relays carry no notice. See docs/relay-privacy.md.
+const OFFICIAL_RELAY_NOTICE: &str =
+    "The official relay can read shared content. Self-host `wedit relay` for private files.";
+
+fn official_relay_notice(link: Option<&str>) -> Option<&'static str> {
+    let prefix = format!("{}/", config::DEFAULT_RELAY);
+    link.filter(|l| l.to_ascii_lowercase().starts_with(&prefix))
+        .map(|_| OFFICIAL_RELAY_NOTICE)
 }
 
 #[derive(Serialize)]
@@ -704,11 +717,19 @@ async fn main() {
             relay_url: relay_url.as_deref(),
             local_url: &url,
             network_url,
+            relay_notice: official_relay_notice(relay_url.as_deref()),
         });
     } else {
         println!("{filename}  →  {url}");
         if let Some(link) = &relay_url {
             println!("Share  →  {link}");
+            if let Some(notice) = official_relay_notice(Some(link)) {
+                if detach_child {
+                    println!("{notice}");
+                } else {
+                    eprintln!("{notice}");
+                }
+            }
         }
         if let Some((label, network_url)) = &network_info {
             println!("{label}  →  {network_url}");
@@ -986,6 +1007,20 @@ mod tests {
     }
 
     #[test]
+    fn official_relay_notice_only_for_official_link() {
+        let official = config::DEFAULT_RELAY;
+        assert!(official_relay_notice(Some(&format!("{official}/abc123/#key"))).is_some());
+        assert!(official_relay_notice(Some(&format!(
+            "{}/abc123/#key",
+            official.to_ascii_uppercase()
+        )))
+        .is_some());
+        assert!(official_relay_notice(Some("https://relay.wedit.app.evil.com/abc/#key")).is_none());
+        assert!(official_relay_notice(Some("https://edit.example.com/abc/#key")).is_none());
+        assert!(official_relay_notice(None).is_none());
+    }
+
+    #[test]
     fn json_events_serialize_expected_fields() {
         let ready: serde_json::Value = serde_json::to_value(ReadyEvent {
             event: "ready",
@@ -995,6 +1030,7 @@ mod tests {
             local_url: "http://127.0.0.1:4101",
             relay_url: None,
             network_url: Some("http://100.64.0.1:4101"),
+            relay_notice: None,
         })
         .unwrap();
         assert_eq!(ready["event"], "ready");
@@ -1011,9 +1047,11 @@ mod tests {
             local_url: "http://127.0.0.1:4101",
             relay_url: None,
             network_url: None,
+            relay_notice: None,
         })
         .unwrap();
         assert!(ready_local.get("network_url").is_none());
+        assert!(ready_local.get("relay_notice").is_none());
 
         let saved_ev: serde_json::Value = serde_json::to_value(SavedEvent {
             event: "saved",
