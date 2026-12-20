@@ -23,7 +23,7 @@ use std::{
 };
 use tokio::{
     sync::{mpsc, Notify},
-    time::{sleep, timeout},
+    time::{sleep, sleep_until, timeout},
 };
 use web_editor_cli::protocol::{
     flow, header_pairs, Fragments, Frame, Inbox, Kind, Outbox, Route, MAX_FRAME, RESUME_GRACE,
@@ -45,6 +45,9 @@ pub struct Args {
     /// Idle timeout in seconds for tunnel traffic, upload reads and response headers.
     #[arg(long, default_value_t = 90, value_parser = clap::value_parser!(u64).range(1..))]
     idle_timeout: u64,
+    /// Tunnel lifetime in seconds from first registration (0 = unlimited). Resumes and takeovers do not extend it.
+    #[arg(long, default_value_t = 0)]
+    ttl: u64,
 }
 
 struct Relay {
@@ -53,6 +56,8 @@ struct Relay {
 }
 struct Tunnel {
     secret: String,
+    /// Absolute lifetime deadline fixed at first registration; `None` when ttl is 0.
+    expires: Option<tokio::time::Instant>,
     replaced: Notify,
     tx: mpsc::Sender<Frame>,
     streams: Mutex<HashMap<u32, Route>>,
@@ -141,7 +146,7 @@ async fn run_tunnel(mut socket: WebSocket, relay: Arc<Relay>) {
     let (tx, mut rx) = mpsc::channel(16);
     let (id, tunnel) = {
         let mut routes = relay.routes.lock().unwrap();
-        let (id, secret) = match &resume {
+        let (id, secret, expires) = match &resume {
             None => {
                 let id = loop {
                     let candidate = crate::access::base36::<10>();
@@ -149,7 +154,9 @@ async fn run_tunnel(mut socket: WebSocket, relay: Arc<Relay>) {
                         break candidate;
                     }
                 };
-                (id, random())
+                let expires = (relay.args.ttl > 0)
+                    .then(|| tokio::time::Instant::now() + Duration::from_secs(relay.args.ttl));
+                (id, random(), expires)
             }
             Some(token) => {
                 let Some((id, key)) = token.split_once(':') else {
@@ -159,11 +166,13 @@ async fn run_tunnel(mut socket: WebSocket, relay: Arc<Relay>) {
                     return;
                 };
                 old.replaced.notify_one();
-                (id.to_owned(), key.to_owned())
+                // Carry over the original deadline so resumes/takeovers cannot extend the TTL.
+                (id.to_owned(), key.to_owned(), old.expires)
             }
         };
         let tunnel = Arc::new(Tunnel {
             secret,
+            expires,
             replaced: Notify::new(),
             tx,
             streams: Mutex::default(),
@@ -185,9 +194,19 @@ async fn run_tunnel(mut socket: WebSocket, relay: Arc<Relay>) {
     let mut heartbeat = tokio::time::interval_at(tokio::time::Instant::now() + idle / 3, idle / 3);
     let mut last = tokio::time::Instant::now();
     let mut goodbye = false;
+    let mut expired = false;
     tunnel.tx.try_send(ready).unwrap();
     loop {
         let frame = tokio::select! {
+            _ = async {
+                match tunnel.expires {
+                    Some(at) => sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                expired = true;
+                break;
+            }
             _ = tunnel.replaced.notified() => Frame::Goodbye,
             Some(frame) = rx.recv() => frame,
             _ = heartbeat.tick() => {
@@ -231,9 +250,21 @@ async fn run_tunnel(mut socket: WebSocket, relay: Arc<Relay>) {
             break;
         }
     }
-    drop(socket);
     drop(rx);
     tunnel.streams.lock().unwrap().clear();
+    if expired {
+        // Drop the route before closing the socket so a request racing the close sees 404,
+        // and skip the resume grace period: expired tunnels must not be resumable.
+        let mut routes = relay.routes.lock().unwrap();
+        if routes.get(&id).is_some_and(|t| Arc::ptr_eq(t, &tunnel)) {
+            routes.remove(&id);
+        }
+        drop(routes);
+        eprintln!("{}", json!({"event":"expired","id":id}));
+        drop(socket);
+        return;
+    }
+    drop(socket);
     eprintln!(
         "{}",
         json!({"event":"disconnected","id":id,"bytes_in":incoming,"bytes_out":outgoing,"goodbye":goodbye})
