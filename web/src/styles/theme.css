@@ -37,6 +37,7 @@ html[data-theme='light'] {
   --status-readonly-bg: #fffbeb;
   --status-readonly-border: #fde68a;
   --status-readonly-text: #92400e;
+  --status-dirty-dot: #ea580c;
 
   --banner-bg: #fffbeb;
   --banner-border: #fde68a;
@@ -162,6 +163,7 @@ html[data-theme='dark'] {
   --status-readonly-bg: #2a2112;
   --status-readonly-border: #5c4417;
   --status-readonly-text: #fcd34d;
+  --status-dirty-dot: #fb923c;
 
   --banner-bg: #2a2112;
   --banner-border: #5c4417;
@@ -665,7 +667,7 @@ a.wedit-btn {
 .wedit-draft-state { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 400; }
 /* 图标槽与已保存态的 18px svg 同宽同间距，圆点居中，两态文字起点才一致 */
 .wedit-draft-icon { position: relative; width: 18px; height: 18px; flex: 0 0 18px; display: inline-flex; align-items: center; justify-content: center; }
-.wedit-draft-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--banner-text); transition: opacity 180ms ease, transform 180ms ease; }
+.wedit-draft-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--status-dirty-dot); transition: opacity 180ms ease, transform 180ms ease; }
 .wedit-draft-save-icon { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.8); transition: opacity 180ms ease, transform 180ms ease; }
 .wedit-draft-save-icon svg { width: 15px; height: 15px; }
 .wedit-draft-save-label { display: none; }
