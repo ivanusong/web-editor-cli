@@ -281,7 +281,7 @@ async function bootstrap(extensions: readonly PreviewEntry[]): Promise<void> {
 
   const themeOptions = ui.themeMenu.querySelector<HTMLElement>('.wedit-themes')!;
   themeOptions.innerHTML = Object.entries(themes).map(([opt, { icon, label }]) =>
-    `<button type="button" data-theme-option="${opt}">${icon}${label}</button>`,
+    `<button type="button" data-theme-option="${opt}">${icon}${label}<span class="wedit-theme-check" aria-hidden="true">${CHECK_ICON}</span></button>`,
   ).join('');
   let editor: Pick<MarkdownEditorController,
     'getContent' | 'isUnchanged' | 'captureSaveBaseline' | 'commitSaveBaseline' | 'markSaved' |
