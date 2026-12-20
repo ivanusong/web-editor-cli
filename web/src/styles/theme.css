@@ -649,17 +649,13 @@ a.wedit-btn {
 }
 
 .wedit-topbar .wedit-status[data-state='dirty'] {
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--status-readonly-border);
-  border-radius: 999px;
-  background: var(--status-readonly-bg);
-  color: var(--status-readonly-text);
+  color: var(--banner-text);
   font-size: var(--ui-12);
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
+  transition: height 180ms ease, padding 180ms ease, background-color 180ms ease, color 180ms ease;
 }
 
 .wedit-status[data-state='saving'] svg {
@@ -670,7 +666,7 @@ a.wedit-btn {
 .wedit-draft-dot { width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: var(--banner-text); transition: opacity 180ms ease, transform 180ms ease; }
 .wedit-draft-save-label, .wedit-draft-save-icon { display: none; }
 .wedit-draft-save-icon svg { width: 15px; height: 15px; }
-.wedit-status[data-state='dirty']:hover { border-color: var(--status-saved); background: color-mix(in srgb, var(--status-saved) 12%, var(--status-readonly-bg)); color: var(--status-saved); }
+.wedit-status[data-state='dirty']:hover { height: var(--control-regular); padding: 0 6px; border-radius: var(--radius-control); background: var(--bg-hover); color: var(--text-primary); }
 .wedit-status[data-state='dirty']:hover .wedit-draft-state { transform: translateX(-1px); }
 .wedit-status[data-state='dirty']:hover .wedit-draft-dot, .wedit-status[data-state='dirty']:hover .wedit-draft-label { opacity: 0; transform: scale(.8); width: 0; overflow: hidden; }
 .wedit-status[data-state='dirty']:hover .wedit-draft-save-label, .wedit-status[data-state='dirty']:hover .wedit-draft-save-icon { display: inline-flex; align-items: center; }
