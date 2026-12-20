@@ -1632,7 +1632,7 @@ a.wedit-btn {
   .wedit-source-editor .cm-content {
     padding:
       12px
-      max(12px, env(safe-area-inset-right, 0px))
+      max(16px, env(safe-area-inset-right, 0px))
       calc(48px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px))
       max(8px, env(safe-area-inset-left, 0px));
   }
@@ -1650,9 +1650,9 @@ a.wedit-btn {
 
   :root {
     --editor-pad-top: 20px;
-    --editor-pad-right: max(12px, env(safe-area-inset-right, 0px));
+    --editor-pad-right: max(16px, env(safe-area-inset-right, 0px));
     --editor-pad-bottom: calc(88px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
-    --editor-pad-left: max(12px, env(safe-area-inset-left, 0px));
+    --editor-pad-left: max(16px, env(safe-area-inset-left, 0px));
   }
 
   .wedit-topbar .wedit-btn { min-width: var(--control-touch); height: var(--control-touch); }

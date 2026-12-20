@@ -20,3 +20,9 @@ test('touch typography keeps an editable default and a 16px minimum', () => {
   expect(resolveTypography({}, { font_size: 13 }, true, defaults).font_size).toBe(16);
   expect(resolveTypography({ font_size: 21 }, {}, true, defaults).font_size).toBe(21);
 });
+
+test('a small desktop config font size never shrinks the touch default below 17px', () => {
+  expect(resolveTypography({ font_size: 15 }, {}, true, defaults).font_size).toBe(17);
+  expect(resolveTypography({ font_size: 15 }, {}, false, defaults).font_size).toBe(15);
+  expect(resolveTypography({ font_size: 15 }, { font_size: 16 }, true, defaults).font_size).toBe(16);
+});

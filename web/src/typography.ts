@@ -4,8 +4,11 @@ import { text } from './i18n.ts';
 import { readTypography, resetTypography, saveTypography, type Typography } from './preferences.ts';
 
 export function resolveTypography(config: FileConfig, prefs: Typography, touch: boolean, defaults: Required<Typography>) {
+  // config.font_size is a desktop-oriented preference; on touch it must not pull
+  // the reading size below 17px (explicit panel prefs still win, floored at 16px
+  // to avoid iOS Safari focus zoom).
   return {
-    font_size: Math.max(touch ? 16 : 1, prefs.font_size ?? (config.font_size || (touch ? 17 : defaults.font_size))),
+    font_size: Math.max(touch ? 16 : 1, prefs.font_size ?? (touch ? Math.max(17, config.font_size || 17) : config.font_size || defaults.font_size)),
     line_height: prefs.line_height ?? (config.line_height && config.line_height > 0 ? config.line_height : defaults.line_height),
     content_width: prefs.content_width ?? (config.content_width || defaults.content_width),
     text_align: prefs.text_align ?? config.text_align ?? defaults.text_align,
