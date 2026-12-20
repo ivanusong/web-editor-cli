@@ -55,3 +55,10 @@ codegen-units = 1
 opt-level = "z"
 strip = true
 panic = "abort"
+
+# Local dev/install profile (build.sh): fat LTO + codegen-units=1 costs ~40s per
+# relink; thin LTO + parallel codegen cuts it to ~9s. CI releases keep fat LTO.
+[profile.release-local]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
