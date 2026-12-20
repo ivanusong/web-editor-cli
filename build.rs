@@ -30,9 +30,9 @@ fn ensure_web_dist(dist_dir: &Path) {
     }
 
     if env::var("WEDIT_SKIP_WEB_BUILD").as_deref() == Ok("1") {
-        // include_dir! requires the target directory to exist at compile time.
-        let _ = fs::create_dir_all(dist_dir);
-        return;
+        panic!(
+            "web/dist/index.html is missing while WEDIT_SKIP_WEB_BUILD=1; run `cd web && bun run build` first"
+        );
     }
 
     let web_dir = Path::new("web");
