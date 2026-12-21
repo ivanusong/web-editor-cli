@@ -16,7 +16,9 @@ pub fn resolve_rex_mode(mode: RexMode) -> bool {
     match mode {
         RexMode::ForceOff => false,
         RexMode::ForceOn => true,
-        RexMode::Auto => is_rex_env() && is_executable_in_path("rex"),
+        RexMode::Auto => {
+            is_rex_env() && std::env::var_os("PATH").is_some_and(|paths| rex_in_path(&paths))
+        }
     }
 }
 
@@ -26,14 +28,9 @@ fn is_rex_env() -> bool {
     has_rex_block || is_rex_browser
 }
 
-fn is_executable_in_path(bin: &str) -> bool {
-    let Some(paths) = std::env::var_os("PATH") else {
-        return false;
-    };
-    std::env::split_paths(&paths).any(|dir| {
-        let candidate = dir.join(bin);
-        is_executable_file(&candidate)
-    })
+fn rex_in_path(paths: &std::ffi::OsStr) -> bool {
+    let bin = format!("rex{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(paths).any(|dir| is_executable_file(&dir.join(&bin)))
 }
 
 fn is_executable_file(path: &Path) -> bool {
@@ -206,6 +203,25 @@ pub async fn close_rex_forwards(port: u16, ids: Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_native_rex_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = std::env::join_paths([dir.path()]).unwrap();
+        assert!(!rex_in_path(&paths));
+        let name = if cfg!(windows) { "rex.exe" } else { "rex" };
+        std::fs::File::create(dir.path().join(name)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                dir.path().join(name),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+        }
+        assert!(rex_in_path(&paths));
+    }
 
     #[test]
     fn matches_local_rex_forwards_for_port() {
