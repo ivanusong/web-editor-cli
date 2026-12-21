@@ -1,16 +1,14 @@
-# 为终端或远程工作者打造的最轻编辑器
+# 为终端或远程工作者打造的轻量 Markdown 编辑器
 
 [English](README.md)
 
 ## 项目简介
 
-> 仅 **4.6MB** 的命令行工具，把舒适的 Markdown 编辑体验从远程带到你的桌面。
-
-https://github.com/user-attachments/assets/1611ecfa-fe2d-4d78-bb94-1bef85ca1dc0
+> 一条命令，把舒适的 Markdown 编辑体验从远程终端带到桌面。
 
 ### **替代厚重的 Markdown 应用**
 
-我知道你可能超爱 Nvim（我也是，我是深度终端 + nvim 使用者），但 Markdown 始终需要一个至少 H5 级别的应用才能得到完整的编辑、预览体验。wedit 最初的设计目标就是解决 rex 远程终端工作场景下，nvim 对 md 支持不足的问题。
+你可能超爱 Nvim（我也是，我是深度终端 + nvim 使用者），但 Markdown 始终需要一个至少 H5 级别的应用才能得到完整的编辑、预览体验。wedit 最初的设计目标就是解决 rex 远程终端工作场景下，nvim 对 md 支持不足的问题。
 
 ### 分散在各设备中的文件，都在你当前设备中编辑
 
@@ -18,50 +16,20 @@ https://github.com/user-attachments/assets/1611ecfa-fe2d-4d78-bb94-1bef85ca1dc0
 
 wedit 为这些场景做了网络上的优化，NAT 后的设备也能通过自建中继服务被任意网络访问。
 
-### 产品架构图
+## 功能与特性
 
-wedit 运行在文件所在的机器上，你在手边设备的浏览器里打开编辑器，文件原地保存：
+<https://github.com/user-attachments/assets/1611ecfa-fe2d-4d78-bb94-1bef85ca1dc0>
 
-### 三种编辑形式
+<br />
 
-- **本机及支持自动端口转发的 Rex / T3 Code 等工具直连**：自动调用浏览器打开编辑（体验最好，最接近本机 GUI 体感）
-- **局域网 / VPN / Tailscale 通过 SSH**：点击生成的 URL 链接编辑
-- **公网分享链接 / NAT 后的设备**：wedit 主动出站连接自建中继，生成任意网络可访问的临时链接编辑
-
-## 功能介绍
-
-<视频占位>
-
-✍️ 完整的 Markdown 编辑体验
-
-- 利用浏览器打造的 Notion/Typora/Obsidian 般编辑体验
-
-### 🌎 远程编辑、共享编辑
-
-- 支持
-
-### 📱 移动端适配
-
-现代开发流程，已经有很大一部分转移到了移动端，移动端编辑文件的场景几乎没有，但却并非全部。我们偶尔会需要紧急处理一些在远程电脑上的文本工作，不需要额外的客户端，利用 Rex 或是一些 Shell 终端，搭配你的移动浏览器一样可以舒适改写文本。
-
-### 🤖 Agent 集成
-
-搭配仓库中的 Skill，让你的 Agent 把需要你来编辑的文件交给你（如 `.env`、`secret.yaml` 等），我们清楚现代 ADE 很多都做了私密信息提交的功能，但有时候我们还是想要把完整的配置文件掌握在自己手中。**当需要你协助编辑时，你的 Agent 会主动调用 wedit 并提供一个链接给你，你只需要打开链接、编辑、保存。**
-
-### 🔎 产品对比
-
-同一份 README，怎么读、怎么改？
-
-| 工具                                                                       | 典型用法                         |
-| :----------------------------------------------------------------------- | :--------------------------- |
-| [Glow](https://github.com/charmbracelet/glow)                            | 在终端里阅读排版后的 Markdown          |
-| [markdown-preview.nvim](https://github.com/iamcco/markdown-preview.nvim) | 在 Vim 或 Neovim 里写源码，浏览器同步预览  |
-| [Typora](https://typora.io/)                                             | 在独立桌面应用里边写边看排版               |
-| **wedit**                                                                | **从终端启动，在浏览器里编辑渲染后的文档或代码源码** |
+- ✍️ **完整的 Markdown 编辑体验 -** 由 [Milkdown](https://github.com/Milkdown/milkdown) 驱动的所见即所得的编辑视图，也支持附件拖拽、粘贴上传，常用编辑快捷键
+- 🌎 **远程编辑 -** 本机浏览器直接编辑远端服务器中的文件，支持本地、[Rex](https://www.superlogical.com/rex) 自动打开浏览器进行编辑，远程直连设备通过 URL 编辑，以及处在 NAT 后的设备通过中继服务编辑
+- **📱 移动端适配 -** 响应式适配移动端浏览器，利用缓存与增量编辑优化弱网环境使用体验
+- **🤖 Agent 集成 -** 通过 Skill 实现让 Harness 把需要协助编辑的文件（如 `.env`）主动交给用户编辑处理
 
 ## 安装使用
 
-### 💾 安装
+### 安装
 
 macOS / Linux 使用脚本一键安装
 
@@ -71,124 +39,86 @@ curl -fsSL https://raw.githubusercontent.com/ivanusong/web-editor-cli/master/scr
 
 或使用 Homebrew / mise
 
-```Shell
+```bash
 brew install ivanusong/tap/wedit
 mise use -g github:ivanusong/web-editor-cli
 ```
 
-### 📝 使用
+### 使用
 
-```Shell
+```bash
 wedit                                 # 从当前目录选择文件，等同于 wedit .
 wedit notes.md                        # 编辑一个文件
 wedit notes.md --port 8080 --no-open  # 指定端口，只打印编辑地址，不开启浏览器
-wedit .env --no-open --json           # 输出 JSONL 就绪/保存/结束事件，便于 Agent 或脚本集成
-wedit notes.md -d                     # 后台编辑，就绪后释放 shell
+wedit .env -d --no-open --json        # 后台启动并输出 JSONL 事件，便于 Agent 或脚本集成
 wedit draft.md --host 127.0.0.1       # 仅限本机访问
 ```
 
-传入任意目录可在终端逐层浏览。用方向键或 `hjkl` 移动，Enter 或 `o` 打开，Backspace 或 `-` 返回上级，`q` 退出。按 `/` 过滤，Esc 保留结果并返回导航，再按 Esc 清除过滤。使用 `-d` 时先选文件再转入后台。脚本中请直接指定文件路径。
+传入任意目录可在终端浏览选择文件：方向键或 `hjkl` 移动，Enter 或 `o` 打开，Backspace 或 `-` 返回上级，`/` 过滤，`q` 退出。
 
-- **后台启动。** `-d` / `--detach` 在启动就绪后立即释放 shell，启动失败时返回非零退出码。关闭最后一个标签页后后台进程仍会退出。配合 `--json` 只输出一条 `ready`（含后台 PID），需要 `saved`/`done` 事件时使用前台模式。
-- **等待首次连接。** 后台模式默认等待 600 秒，前台默认不限时。用 `--timeout 120` 将等待时间设为 120 秒，`--timeout 0` 取消限制。超时无人连接时自动退出，首次连接后不限制编辑时长。
-- **源码编辑。** 点击行号旁的箭头，可折叠或展开语言支持的代码块。
-- **结束编辑。** 关掉最后一个标签页后，网络越慢，`wedit` 给页面刷新重连的时间就越长。在终端按 `Ctrl+C`，已保存的页面会尝试自动关闭，有未保存内容的页面会保留，方便复制。
-- **与其他编辑器同步。** 在其他编辑器里保存文件，浏览器自动更新。两边都改了，`wedit` 会暂停保存，让你选择保留哪一版。
-- **写博客。** 展开文档属性就能改标签、日期等 YAML 字段，切换到源码模式可直接编辑 YAML。只改正文时，原有 frontmatter 连同注释和字段顺序原样保留。
-- **贴图和附件。** 拖入文件或粘贴截图，自动插入相对路径。文件默认放在文档旁，重名时自动加序号。
-- **导出 PDF。** 直接用浏览器打印。即使正在看 Markdown 源码，打印的也是排版后的正文，打印结束后回到原来的位置。
+默认监听 `127.0.0.1`，从 `4101`–`4199` 顺序选择首个空闲端口；远程会话中还会额外监听 Tailscale 或局域网地址，方便其他设备直接访问，也可用 `--share` 经中继生成公网分享链接（见[中继](#中继)）。全部选项见 `wedit --help`。
 
-### 💻 常用命令
+**持有完整链接的人可以读写文档**，请避免公开分享；私密文件请用本机、SSH 转发或 Tailscale。
 
-```bash
-wedit notes.md --port 8080 --no-open  # 指定端口，只打印地址
-wedit .env --no-open --json           # 输出 JSONL 就绪/保存/结束事件，便于 Agent 或脚本集成
-wedit .env -d --no-open --json        # 后台启动，仅输出一条含后台 PID 的 ready 事件
-wedit draft.md --host 127.0.0.1       # 仅限本机访问
+### 配置文件
+
+默认读取 `~/.config/wedit/config.toml`（或 `$XDG_CONFIG_HOME/wedit/config.toml`，可用 `WEDIT_CONFIG` 覆盖），优先级：**CLI 参数 > 配置文件 > 默认值**。运行 `wedit --config` 直接打开配置文件，不存在时自动生成全注释模板。
+
+```toml
+# 排版
+font_family = '"Inter", "PingFang SC", sans-serif'
+font_size = 16
+line_height = 1.65
+content_width = 760
+text_align = "justify"       # "left"（默认）或 "justify"
+# custom_css = "~/.config/wedit/custom.css"
+
+assets_dir = ""              # 附件上传目录，空为文档同级，可设 "assets" 等子目录
+
+# 行为
+# host = "127.0.0.1"        # 显式设置后不再自动选择远程监听地址
+tailscale = "auto"           # "auto" | "off" | "on"（on 强制启用）
+lan = true                   # false 禁用局域网回退
+# port = 4101                # 省略时从 4101–4199 自动选端口，0 为随机
+open = true                  # false 只打印地址，不开浏览器
+rex = "auto"                 # "auto" | "on" | "off"
+# close_grace_ms = 500       # 关页宽限期（毫秒），默认随网络延迟自适应
 ```
 
-`relay` 是子命令，编辑同名文件请使用 `wedit ./relay`。
+在「外观」面板调整排版、切换主题或源码换行，偏好保存在浏览器 Cookie 中，同一主机名的不同端口共用；面板排版优先于配置文件，点「恢复默认排版」恢复。
 
-默认监听 `127.0.0.1`，从 `4101` 到 `4199` 顺序选择首个空闲端口。全部占用时，由系统分配空闲端口。用 `--port 0` 可直接让系统分配。查看全部选项用 `wedit --help`。
+## 中继
 
-在 Rex 以外的 SSH 或 Linux 无桌面会话中，`wedit` 也会尝试打开本机链接，方便支持端口转发的终端接管。Linux 下先调用 `xdg-open`，失败后再尝试 `open`。如果浏览器没有打开，可以点击终端里的链接。若要避免在服务器上启动浏览器，可使用 `--no-open`。
+对于处在 NAT 后无法直连的设备，可借助中继服务生成公网编辑链接。
 
-除了本机地址，`wedit` 还会监听一个 IPv4 地址。优先使用 Tailscale（`tailscale ip -4`），其次使用 SSH 连接的服务端私网地址，最后尝试默认路由对应的私网地址。使用 `--no-open` 时，只要本机连着 Tailscale（且未设 `tailscale = "off"` 或 `--host`），也会一并绑定 Tailscale 地址方便直接分享链接。
-
-**持有完整链接的人可以读写文档。** 链接末尾的 10 个小写字母数字是随机生成的密钥（约 52 位熵），进程退出即失效。请保留 `#` 及其后缀，避免公开分享。普通局域网 HTTP 不加密，编辑私密文件时请用本机、SSH 转发或 Tailscale。
-
-只有 Markdown 支持上传和读取附件。持有链接的人还可以访问文档目录及子目录中的图片、音视频，以及本次运行中上传的其他附件。
-
-设置 `lan = false` 可关闭局域网回退。显式指定 `--host` 或配置 `host` 会覆盖自动监听策略。仅限本机访问时使用 `--host 127.0.0.1`。
-
-### 临时公网分享
-
-直接运行 `wedit notes.md --share` 即可通过官方免费体验中继 `https://relay.wedit.app` 分享，无需配置，每条链接 1 小时后自动断开。长期或私有使用请自建中继。
-
-在可信服务器上安装与客户端相同的 `wedit`，用 `relay` 子命令启动中继。将独立 HTTPS 域名反向代理到以下监听地址，允许 WebSocket 升级和所需的上传大小。
+### 客户端
 
 ```bash
-wedit relay --listen 127.0.0.1:4201 --token "$TOKEN"
+wedit notes.md --share  # 使用内置官方中继，开箱即用
+wedit notes.md --relay https://edit.example.com --relay-token "$TOKEN"  # 指定中继
 ```
 
-公开体验实例可省略令牌并加 `--ttl 3600`，每条隧道 1 小时后自动断开。
-
-`wedit relay` 直接响应 `/<id>/assets/...` 下命中内嵌资源且不带正文的 `GET` 和 `HEAD` 请求。未命中的资源、`index.html` 和用户附件仍经隧道转发。
-
-在客户端配置文件末尾按优先级添加 `[[relays]]`。单个中继只需第一组，`token` 可省略。
-
-```bash
-wedit notes.md -d --share --no-open --json
-wedit notes.md --relay https://edit.example.com --relay-token "$TOKEN"
-```
+官方中继（`https://relay.wedit.app`）可读取内容，链接 1 小时后自动断开，长期或私密使用请自建。也可在配置文件末尾追加多个 `[[relays]]` 替代官方中继，`--share` 会竞速连接，`token` 可省略：
 
 ```toml
 [[relays]]
 url = "https://a.example.com"
 token = "token-a"
-
-[[relays]]
-url = "https://b.example.com"
-token = "token-b"
 ```
 
-`--share` 先连接第一个中继，每隔 300 毫秒再尝试一个。某次连接失败时立即尝试下一个。最先完成握手的中继负责本次分享，其余尝试取消。首选中继响应慢时也可能选中备用中继，因此只列出可信地址。使用 `--relay` 可单次指定一个地址，多中继配置下请配合它使用 `--relay-token`。
+### 服务端
 
-若所有自定义中继均失败，wedit 会退出。若接受官方中继可读取内容和 1 小时的时限，可改用 `--relay https://relay.wedit.app` 重试，并移除 `--relay-token`。使用 `--json` 时，标准错误会输出带 `official_relay` 的 `relay_error` 事件。
+中继功能内置在二进制中，一条命令启动，可搭配域名、TLS、反向代理使用：
 
-分享时默认仅监听本机回环地址，跳过自动 Tailscale、LAN 和 Rex 转发。可用 `--host` 覆盖。握手成功后 `ready.url` 和 `relay_url` 包含完整分享链接，`local_url` 仍可本地使用。短暂断网会尝试恢复原链接，中继重启后需要重新分享。
-
-中继只在内存中转发，但可以看到文件内容和鉴权头。不同路径共享同一个浏览器源，仅允许可信客户端注册隧道。省略服务端令牌时，任何能连接中继的人都可注册。
-
-### ⚙️ 配置文件
-
-默认读取 `~/.config/wedit/config.toml`（或 `$XDG_CONFIG_HOME/wedit/config.toml`，可通过 `WEDIT_CONFIG` 覆盖），优先级：**CLI 参数 > 配置文件 > 默认值**。运行 `wedit --config` 可直接用 `wedit` 打开配置文件（若不存在会自动创建一份全注释的样板配置）。
-
-Markdown 可视化模式下，在「外观」中调整字号、行距、正文宽度和对齐方式。修改过的项目优先于配置文件，点击「恢复默认排版」可撤销这些覆盖。主题、源码自动换行和排版偏好保存在浏览器 Cookie 中，同一主机名的不同端口共用。字体仍由配置文件指定。
-
-```toml
-# 编辑器字体与排版（示例）
-font_family = '"Inter", "PingFang SC", sans-serif'
-font_size = 16
-line_height = 1.65
-content_width = 760
-text_align = "justify"       # "left"（默认）或 "justify"（两端对齐）
-# custom_css = "~/.config/wedit/custom.css"
-
-# 附件上传目录（空字符串表示文档同级目录，也可设为 "assets" 等相对子目录）
-assets_dir = ""
-
-# 行为配置
-# host = "127.0.0.1"        # 显式设置后不再自动选择远程监听地址
-tailscale = "auto"           # "auto" | "off" | "on"（"on" 在桌面环境也尝试 Tailscale）
-lan = true                   # false 禁用 LAN 回退
-# port = 4101  # 省略时默认从 4101–4199 顺延选用可用端口（填 0 强制随机）
-open = true
-rex = "auto"                 # "auto" | "on" | "off"
-# close_grace_ms = 500       # 默认根据网络延迟自动调整，取消注释可将普通关页的等待时间设为 500 毫秒
+```bash
+wedit relay --token "$TOKEN"
 ```
 
-### 🔧 Neovim 插件
+默认监听 `127.0.0.1:4201`（`--listen` 修改）；`--ttl` 设置隧道存活时长（秒），默认无超时；`--token` 为注册令牌，省略时任何能连到中继的人都可注册，私有部署建议配置。
+
+中继可以看到文件内容和鉴权头，仅允许可信客户端。详见[中继隐私说明](docs/relay-privacy.md)。
+
+## Neovim 插件
 
 用 `<leader>M` 打开或关闭当前文档。浏览器会跟随 Neovim 光标滚动，在浏览器里输入时暂停跟随。只要缓冲区没有本地改动，浏览器保存时就会自动刷新它。
 
@@ -225,4 +155,4 @@ cp target/release/wedit ~/.local/bin/wedit
 
 ## 鸣谢
 
-wedit 的编辑体验构建在 [Milkdown](https://github.com/Milkdown/milkdown)（所见即所得）与 [CodeMirror](https://codemirror.net/)（源码模式）之上。Milkdown 的底层引擎是 [ProseMirror](https://github.com/ProseMirror/prosemirror)，它与 CodeMirror 出自同一位作者 Marijn Haverbeke。感谢他以及这些项目的维护者。
+wedit 的编辑体验构建在 [Milkdown](https://github.com/Milkdown/milkdown) 与 [CodeMirror](https://codemirror.net/) 之上，包括项目中使用的各种开源库，感谢这些项目的维护者。
