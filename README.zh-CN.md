@@ -47,6 +47,15 @@ mise use -g github:ivanusong/web-editor-cli
 Windows 用户可从 GitHub Release 下载 `wedit-x86_64-pc-windows-msvc.zip`，解压
 `wedit.exe` 后将所在目录加入 `PATH`。
 
+### 更新
+
+```bash
+wedit update          # 升级到最新版本
+wedit update --check  # 仅检查是否有更新
+```
+
+两个命令都通过 `curl` 查询 GitHub Releases，已是最新版时直接退出。Linux 和 macOS 上，Homebrew 或 mise 安装的版本由对应的包管理器升级，其他安装方式使用内置安装脚本。Windows 用户需手动下载新版本。
+
 ### 使用
 
 ```bash

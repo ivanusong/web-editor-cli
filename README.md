@@ -47,6 +47,15 @@ mise use -g github:ivanusong/web-editor-cli
 On Windows, download the `wedit-x86_64-pc-windows-msvc.zip` archive from the
 GitHub Release page, extract `wedit.exe`, and add its directory to `PATH`.
 
+### Updating
+
+```bash
+wedit update          # Upgrade to the latest version
+wedit update --check  # Check for updates without installing
+```
+
+Both commands use `curl` to check GitHub Releases and skip installation if wedit is up to date. On Linux and macOS, wedit uses Homebrew or mise for managed installations and the bundled install script otherwise. On Windows, download the new release manually.
+
 ### Usage
 
 ```bash

@@ -9,6 +9,7 @@ mod relay;
 mod server;
 mod stream;
 mod tunnel;
+mod update;
 mod watcher;
 
 use std::io::{IsTerminal, Write};
@@ -37,6 +38,12 @@ const VERSION: &str = match option_env!("WEDIT_VERSION") {
 enum Command {
     /// Run the public sharing relay
     Relay(relay::Args),
+    /// Update wedit to the latest release
+    Update {
+        /// Check for updates without installing
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 #[derive(Parser, Debug)]
@@ -413,6 +420,13 @@ async fn finish_shutdown(
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let cli = Cli::parse();
+    if let Some(Command::Update { check }) = cli.command {
+        if let Err(err) = update::run(check) {
+            eprintln!("Update failed: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Some(Command::Relay(args)) = cli.command {
         if let Err(err) = relay::run(args).await {
             eprintln!(

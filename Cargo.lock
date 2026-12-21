@@ -1547,6 +1547,7 @@ dependencies = [
  "percent-encoding",
  "rustix",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
