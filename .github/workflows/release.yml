@@ -48,6 +48,8 @@ jobs:
             target: aarch64-apple-darwin
           - os: macos-latest
             target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -82,12 +84,20 @@ jobs:
           cargo build --locked --release --bin wedit --target ${{ matrix.target }}
 
       - name: Package archive
-        run: tar -czf "wedit-${{ matrix.target }}.tar.gz" -C "target/${{ matrix.target }}/release" wedit
+        shell: bash
+        run: |
+          if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
+            7z a "wedit-${{ matrix.target }}.zip" "target/${{ matrix.target }}/release/wedit.exe"
+          else
+            tar -czf "wedit-${{ matrix.target }}.tar.gz" -C "target/${{ matrix.target }}/release" wedit
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: wedit-${{ matrix.target }}
-          path: wedit-${{ matrix.target }}.tar.gz
+          path: |
+            wedit-${{ matrix.target }}.tar.gz
+            wedit-${{ matrix.target }}.zip
 
   release:
     needs: build-bin
@@ -109,6 +119,7 @@ jobs:
           generate_release_notes: true
           files: |
             dist/wedit-*.tar.gz
+            dist/wedit-*.zip
             dist/SHA256SUMS.txt
 
   update-homebrew:
