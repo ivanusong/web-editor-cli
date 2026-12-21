@@ -1,4 +1,4 @@
-# 为终端或远程工作者打造的轻量 Markdown 编辑器
+# 为远程终端打造的轻量 Markdown 编辑器
 
 [English](README.md)
 
@@ -149,10 +149,10 @@ mkdir -p ~/.local/bin
 cp target/release/wedit ~/.local/bin/wedit
 ```
 
+## 致谢
+
+wedit 的编辑体验构建在 [Milkdown](https://github.com/Milkdown/milkdown) 与 [CodeMirror](https://codemirror.net/) 之上，包括项目中使用的各种开源库，感谢这些项目的维护者。
+
 ## License
 
 [MIT](LICENSE)
-
-## 鸣谢
-
-wedit 的编辑体验构建在 [Milkdown](https://github.com/Milkdown/milkdown) 与 [CodeMirror](https://codemirror.net/) 之上，包括项目中使用的各种开源库，感谢这些项目的维护者。

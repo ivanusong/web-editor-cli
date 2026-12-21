@@ -1,4 +1,4 @@
-# A Lightweight Markdown Editor for Terminal & Remote Workers
+# Fast Markdown Editor for Remote Terminal
 
 [简体中文](README.zh-CN.md)
 
@@ -149,10 +149,10 @@ mkdir -p ~/.local/bin
 cp target/release/wedit ~/.local/bin/wedit
 ```
 
-## License
-
-[MIT](LICENSE)
-
 ## Acknowledgments
 
 wedit's editing experience is built on [Milkdown](https://github.com/Milkdown/milkdown) and [CodeMirror](https://codemirror.net/), along with many other open-source libraries used in this project. Huge thanks to all their maintainers.
+
+## License
+
+[MIT](LICENSE)
