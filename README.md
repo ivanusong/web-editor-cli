@@ -44,6 +44,9 @@ brew install ivanusong/tap/wedit
 mise use -g github:ivanusong/web-editor-cli
 ```
 
+On Windows, download the `wedit-x86_64-pc-windows-msvc.zip` archive from the
+GitHub Release page, extract `wedit.exe`, and add its directory to `PATH`.
+
 ### Usage
 
 ```bash

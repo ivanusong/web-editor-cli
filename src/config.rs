@@ -137,10 +137,24 @@ pub struct ResolvedConfig {
 pub fn default_config_path() -> Option<PathBuf> {
     let xdg = std::env::var_os("XDG_CONFIG_HOME");
     let home = std::env::var_os("HOME");
-    default_config_path_with(xdg.as_deref(), home.as_deref())
+    let appdata = std::env::var_os("APPDATA");
+    default_config_path_with_envs(xdg.as_deref(), home.as_deref(), appdata.as_deref())
 }
 
 pub fn default_config_path_with(xdg: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+    default_config_path_with_envs(xdg, home, None)
+}
+
+fn default_config_path_with_envs(
+    xdg: Option<&OsStr>,
+    home: Option<&OsStr>,
+    appdata: Option<&OsStr>,
+) -> Option<PathBuf> {
+    if cfg!(windows) {
+        if let Some(dir) = appdata.filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(dir).join("wedit").join("config.toml"));
+        }
+    }
     if let Some(dir) = xdg.filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(dir).join("wedit").join("config.toml"));
     }
@@ -165,7 +179,8 @@ pub fn resolve_config_path_with(
         return Ok(PathBuf::from(p));
     }
     default_path.ok_or_else(|| {
-        "cannot determine config path: set WEDIT_CONFIG, XDG_CONFIG_HOME, or HOME".to_string()
+        "cannot determine config path: set WEDIT_CONFIG, APPDATA, XDG_CONFIG_HOME, or HOME"
+            .to_string()
     })
 }
 
@@ -280,7 +295,10 @@ pub fn normalize_assets_dir(raw: &str) -> Result<String, String> {
 
 fn expand_tilde(raw: &str) -> PathBuf {
     if let Some(rest) = raw.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        let home = std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()));
+        if let Some(home) = home {
             return PathBuf::from(home).join(rest);
         }
     }
